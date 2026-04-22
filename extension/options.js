@@ -51,6 +51,7 @@ const STORAGE_KEY_SYNC_LOGGED_USER = 'sync_logged_user';
 const STORAGE_KEY_SEARCH_ENABLED = 'search_enabled';
 const STORAGE_KEY_SEARCH_ENGINE  = 'search_engine';
 const STORAGE_KEY_DIAL_ICON_SIZE = 'dial_icon_size';
+const STORAGE_KEY_DIAL_OPACITY   = 'dial_opacity';
 const STORAGE_KEY_SPLASH_DATA = 'splash_bg_data';
 const STORAGE_KEY_SPLASH_ON   = 'splash_bg_enabled';
 const STORAGE_KEY_SPLASH_PUBLIC_ON = 'splash_public_enabled';
@@ -321,6 +322,14 @@ function normalizeDialIconSize(value) {
   return Math.round(clamped / 2) * 2;
 }
 
+function normalizeDialOpacity(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0.9;
+  if (n < 0.4) return 0.4;
+  if (n > 1) return 1;
+  return Math.round(n * 100) / 100;
+}
+
 function updateSplashOpacityLabel(value) {
   document.getElementById('splash-opacity-value').textContent = normalizeSplashOpacity(value).toFixed(2);
 }
@@ -329,12 +338,17 @@ function updateDialIconSizeLabel(value) {
   document.getElementById('pref-dial-icon-size-value').textContent = `${normalizeDialIconSize(value)}px`;
 }
 
+function updateDialOpacityLabel(value) {
+  document.getElementById('pref-dial-opacity-value').textContent = normalizeDialOpacity(value).toFixed(2);
+}
+
 async function buildSyncSettingsPayload() {
   const stored = await chromeGet([
     STORAGE_KEY_OPEN_IN_TAB,
     STORAGE_KEY_SEARCH_ENABLED,
     STORAGE_KEY_SEARCH_ENGINE,
     STORAGE_KEY_DIAL_ICON_SIZE,
+    STORAGE_KEY_DIAL_OPACITY,
     STORAGE_KEY_SPLASH_ON,
     STORAGE_KEY_SPLASH_PUBLIC_ON,
     STORAGE_KEY_SPLASH_PROVIDER,
@@ -353,6 +367,7 @@ async function buildSyncSettingsPayload() {
       engine: stored[STORAGE_KEY_SEARCH_ENGINE] || 'google',
     },
     dial_icon_size: normalizeDialIconSize(stored[STORAGE_KEY_DIAL_ICON_SIZE] ?? 52),
+    dial_opacity: normalizeDialOpacity(stored[STORAGE_KEY_DIAL_OPACITY] ?? 0.9),
     splash: {
       enabled: stored[STORAGE_KEY_SPLASH_ON] ?? false,
       public_enabled: stored[STORAGE_KEY_SPLASH_PUBLIC_ON] ?? false,
@@ -830,6 +845,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     STORAGE_KEY_SEARCH_ENABLED,
     STORAGE_KEY_SEARCH_ENGINE,
     STORAGE_KEY_DIAL_ICON_SIZE,
+    STORAGE_KEY_DIAL_OPACITY,
     STORAGE_KEY_SPLASH_DATA,
     STORAGE_KEY_SPLASH_ON,
     STORAGE_KEY_SPLASH_PUBLIC_ON,
@@ -856,6 +872,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const dialIconSize = normalizeDialIconSize(stored[STORAGE_KEY_DIAL_ICON_SIZE] ?? 52);
   document.getElementById('pref-dial-icon-size').value = String(dialIconSize);
   updateDialIconSizeLabel(dialIconSize);
+  const dialOpacity = normalizeDialOpacity(stored[STORAGE_KEY_DIAL_OPACITY] ?? 0.9);
+  document.getElementById('pref-dial-opacity').value = String(dialOpacity);
+  updateDialOpacityLabel(dialOpacity);
   document.getElementById('pref-splash-enabled').checked = stored[STORAGE_KEY_SPLASH_ON] ?? false;
   document.getElementById('pref-splash-public').checked = stored[STORAGE_KEY_SPLASH_PUBLIC_ON] ?? false;
   document.getElementById('splash-provider').value = normalizeSplashProvider(stored[STORAGE_KEY_SPLASH_PROVIDER]);
@@ -1709,6 +1728,18 @@ document.getElementById('pref-dial-icon-size').addEventListener('change', async 
   await syncSettingsToServerIfEnabled();
 });
 
+document.getElementById('pref-dial-opacity').addEventListener('input', e => {
+  updateDialOpacityLabel(e.target.value);
+});
+
+document.getElementById('pref-dial-opacity').addEventListener('change', async e => {
+  const value = normalizeDialOpacity(e.target.value);
+  document.getElementById('pref-dial-opacity').value = String(value);
+  updateDialOpacityLabel(value);
+  await chrome.storage.local.set({ [STORAGE_KEY_DIAL_OPACITY]: value });
+  await syncSettingsToServerIfEnabled();
+});
+
 document.getElementById('pref-splash-enabled').addEventListener('change', async e => {
   await chrome.storage.local.set({ [STORAGE_KEY_SPLASH_ON]: e.target.checked });
   updateSplashControlState();
@@ -2408,6 +2439,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (slider && document.activeElement !== slider) {
       slider.value = String(value);
       updateDialIconSizeLabel(value);
+    }
+  }
+  if (changes[STORAGE_KEY_DIAL_OPACITY]) {
+    const value = normalizeDialOpacity(changes[STORAGE_KEY_DIAL_OPACITY].newValue ?? 0.9);
+    const slider = document.getElementById('pref-dial-opacity');
+    if (slider && document.activeElement !== slider) {
+      slider.value = String(value);
+      updateDialOpacityLabel(value);
     }
   }
 });

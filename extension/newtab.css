@@ -13,6 +13,7 @@
   --radius:      16px;
   --dial-size:   156px;
   --dial-icon-size: 52px;
+  --dial-surface-mix: 90%;
   --header-h:    52px;
   --transition:  160ms ease;
   --splash-opacity: 1;
@@ -623,7 +624,7 @@ body.splash-enabled::after {
   align-items: center;
   gap: 10px;
   padding: 18px 12px 14px;
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  background: color-mix(in srgb, var(--surface) var(--dial-surface-mix), transparent);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   border-radius: var(--radius);

@@ -35,6 +35,7 @@ const STORAGE_KEY_SYNC_LAST_PULL_AT = 'sync_last_pull_at';
 const STORAGE_KEY_SEARCH_ENABLED = 'search_enabled';
 const STORAGE_KEY_SEARCH_ENGINE  = 'search_engine';
 const STORAGE_KEY_DIAL_ICON_SIZE = 'dial_icon_size';
+const STORAGE_KEY_DIAL_OPACITY   = 'dial_opacity';
 const STORAGE_KEY_SPLASH_DATA = 'splash_bg_data';
 const STORAGE_KEY_SPLASH_ON   = 'splash_bg_enabled';
 const STORAGE_KEY_SPLASH_PUBLIC_ON = 'splash_public_enabled';
@@ -67,6 +68,7 @@ let syncLastPullAt = 0;
 let searchEnabled = true;
 let searchEngine = 'google';
 let dialIconSize = 52;
+let dialOpacity = 0.9;
 let splashData = '';
 let splashOn   = false;
 let splashPublicOn = false;
@@ -201,6 +203,14 @@ function normalizeDialIconSize(value) {
   return Math.round(clamped / 2) * 2;
 }
 
+function normalizeDialOpacity(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0.9;
+  if (n < 0.4) return 0.4;
+  if (n > 1) return 1;
+  return Math.round(n * 100) / 100;
+}
+
 function normalizeProfileProperties(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   return { ...value };
@@ -273,6 +283,11 @@ function applyDialIconSize() {
   document.documentElement.style.setProperty('--dial-icon-size', `${normalizeDialIconSize(dialIconSize)}px`);
 }
 
+function applyDialOpacity() {
+  const opacity = normalizeDialOpacity(dialOpacity);
+  document.documentElement.style.setProperty('--dial-surface-mix', `${Math.round(opacity * 100)}%`);
+}
+
 function buildSyncSettingsPayload() {
   return {
     open_in_new_tab: openInNewTab,
@@ -281,6 +296,7 @@ function buildSyncSettingsPayload() {
       engine: searchEngine,
     },
     dial_icon_size: normalizeDialIconSize(dialIconSize),
+    dial_opacity: normalizeDialOpacity(dialOpacity),
     splash: {
       enabled: splashOn,
       public_enabled: splashPublicOn,
@@ -314,6 +330,9 @@ async function applyServerSettings(settingsObj) {
   }
   if (settingsObj.dial_icon_size !== undefined) {
     patch[STORAGE_KEY_DIAL_ICON_SIZE] = normalizeDialIconSize(settingsObj.dial_icon_size);
+  }
+  if (settingsObj.dial_opacity !== undefined) {
+    patch[STORAGE_KEY_DIAL_OPACITY] = normalizeDialOpacity(settingsObj.dial_opacity);
   }
   if (splash) {
     if (typeof splash.enabled === 'boolean') patch[STORAGE_KEY_SPLASH_ON] = splash.enabled;
@@ -394,6 +413,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     STORAGE_KEY_SEARCH_ENABLED,
     STORAGE_KEY_SEARCH_ENGINE,
     STORAGE_KEY_DIAL_ICON_SIZE,
+    STORAGE_KEY_DIAL_OPACITY,
     STORAGE_KEY_SPLASH_DATA,
     STORAGE_KEY_SPLASH_ON,
     STORAGE_KEY_SPLASH_PUBLIC_ON,
@@ -419,6 +439,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   searchEnabled = stored[STORAGE_KEY_SEARCH_ENABLED] ?? true;
   searchEngine  = stored[STORAGE_KEY_SEARCH_ENGINE] || 'google';
   dialIconSize = normalizeDialIconSize(stored[STORAGE_KEY_DIAL_ICON_SIZE] ?? 52);
+  dialOpacity = normalizeDialOpacity(stored[STORAGE_KEY_DIAL_OPACITY] ?? 0.9);
   splashData    = stored[STORAGE_KEY_SPLASH_DATA] || '';
   splashOn      = stored[STORAGE_KEY_SPLASH_ON] ?? false;
   splashPublicOn = stored[STORAGE_KEY_SPLASH_PUBLIC_ON] ?? false;
@@ -441,6 +462,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   renderAll();
   applyDialIconSize();
+  applyDialOpacity();
   void applySplashBackground();
   updatePublicSplashRefreshButton();
   applySearchUi();
@@ -517,6 +539,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes[STORAGE_KEY_DIAL_ICON_SIZE]) {
     dialIconSize = normalizeDialIconSize(changes[STORAGE_KEY_DIAL_ICON_SIZE].newValue ?? 52);
     applyDialIconSize();
+  }
+  if (changes[STORAGE_KEY_DIAL_OPACITY]) {
+    dialOpacity = normalizeDialOpacity(changes[STORAGE_KEY_DIAL_OPACITY].newValue ?? 0.9);
+    applyDialOpacity();
   }
   if (changes[STORAGE_KEY_SPLASH_DATA]) {
     splashData = changes[STORAGE_KEY_SPLASH_DATA].newValue || '';
@@ -1706,13 +1732,34 @@ async function getPublicSplashUrl() {
 
   if (!splashFetchPromise) {
     splashFetchPromise = (async () => {
-      const endpoint = `https://api.unsplash.com/photos/random?query=${encodedQuery || 'random'}&client_id=${encodeURIComponent(splashUnsplashKey)}`;
-      const resp = await fetch(endpoint, { method: 'GET' });
+      const viewportWidth = Math.max(window.innerWidth || 0, screen?.width || 0, 1920);
+      const viewportHeight = Math.max(window.innerHeight || 0, screen?.height || 0, 1080);
+      const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+      const targetWidth = Math.min(4096, Math.round(viewportWidth * dpr));
+      const targetHeight = Math.min(4096, Math.round(viewportHeight * dpr));
+      const endpoint = `https://api.unsplash.com/photos/random?orientation=landscape&query=${encodedQuery || 'random'}`;
+      const resp = await fetch(endpoint, {
+        method: 'GET',
+        headers: {
+          Authorization: `Client-ID ${splashUnsplashKey}`,
+          'Accept-Version': 'v1',
+        },
+      });
       if (!resp.ok) {
         throw new Error(`Unsplash HTTP ${resp.status}`);
       }
       const body = await resp.json();
-      const url = body?.urls?.regular || body?.urls?.full || body?.urls?.raw || '';
+      const baseImageUrl = body?.urls?.raw || body?.urls?.full || body?.urls?.regular || '';
+      const urlObj = baseImageUrl ? new URL(baseImageUrl) : null;
+      if (urlObj) {
+        urlObj.searchParams.set('w', String(targetWidth));
+        urlObj.searchParams.set('h', String(targetHeight));
+        urlObj.searchParams.set('fit', 'crop');
+        urlObj.searchParams.set('crop', 'entropy');
+        urlObj.searchParams.set('auto', 'format');
+        urlObj.searchParams.set('q', '85');
+      }
+      const url = urlObj ? urlObj.toString() : '';
       if (!url) throw new Error('Unsplash response missing image URL');
 
       splashPublicUrl = url;
