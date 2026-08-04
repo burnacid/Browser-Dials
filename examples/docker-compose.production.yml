@@ -60,7 +60,7 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3737/api/sync"]
+      test: ["CMD", "curl", "-f", "http://localhost:3737/health"]
       timeout: 5s
       retries: 5
       interval: 30s

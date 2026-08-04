@@ -1,5 +1,7 @@
 # Docker Setup for Browser Dials Server
 
+> This file is being superseded by [SELFHOSTING.md](SELFHOSTING.md), which consolidates this guide, DEPLOYMENT.md, and examples/README.md into one up-to-date reference. Kept here for now as background detail.
+
 This guide explains how to run the Browser Dials server and MariaDB database in Docker containers.
 
 ## Prerequisites

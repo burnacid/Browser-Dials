@@ -1,5 +1,7 @@
 # Browser Dials Server - Docker Deployment Guide
 
+> This file is being superseded by [SELFHOSTING.md](SELFHOSTING.md), which consolidates this guide, DOCKER.md, and examples/README.md into one up-to-date reference. Kept here for now as background detail.
+
 ## Quick Start with Published Image
 
 The easiest way to get started is using example deployment configurations that use the published Docker image `burnacid/browser-dials-server:latest`.
@@ -270,7 +272,6 @@ docker-compose ps
 ## Production Checklist
 
 - [ ] Use strong, random passwords in `.env`
-- [ ] Use a random 32+ character API key
 - [ ] Don't commit `.env` to git (it's in `.gitignore`)
 - [ ] Set `NODE_ENV=production`
 - [ ] Use a reverse proxy (nginx, Traefik) for SSL/TLS
@@ -326,7 +327,7 @@ MariaDB may take longer to initialize on first start. Wait 10-15 seconds.
 
 1. Run one of the setup scripts or manually start: `docker-compose up -d`
 2. Wait for services to report "healthy" status
-3. Configure the extension with your API key
+3. Configure the extension's sync settings and log in or register
 4. Test by syncing dials between instances
 5. Read DOCKER.md for detailed documentation
 

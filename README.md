@@ -44,6 +44,8 @@ Open the extension settings via the toolbar icon or by navigating to the **Setti
 
 The optional sync server lets you keep your dials consistent across multiple browsers or devices. It is a Node.js/Express application backed by **MariaDB**.
 
+> **Full self-hosting guide:** [SELFHOSTING.md](SELFHOSTING.md) — the authoritative, up-to-date setup, configuration, and troubleshooting reference. The sections below are a quick overview.
+
 ### Authentication
 
 Log in via `POST /api/auth/login` (username + password) to receive a session token, then send it on every subsequent request:

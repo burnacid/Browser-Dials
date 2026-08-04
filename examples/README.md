@@ -1,5 +1,7 @@
 # Browser Dials Server - Deployment Examples
 
+> See [../SELFHOSTING.md](../SELFHOSTING.md) for the full, up-to-date self-hosting guide. This file documents the example configs in this directory in more depth.
+
 This directory contains example configurations for deploying the Browser Dials server using the published Docker image `burnacid/browser-dials-server:latest`.
 
 ## Quick Start: Simple Deployment
@@ -195,7 +197,6 @@ docker-compose down -v    # Stop and remove containers + volumes
 - [ ] Use SSL/TLS certificates (self-signed or Let's Encrypt)
 - [ ] Keep `.env` file outside version control
 - [ ] Set restrictive file permissions: `chmod 600 .env`
-- [ ] Use strong API keys (min 32 characters, cryptographically random)
 - [ ] Enable nginx security headers (included in `nginx.conf`)
 - [ ] Implement database backups
 - [ ] Monitor logs and health checks
