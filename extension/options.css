@@ -1,28 +1,8 @@
-/* ─── Variables & reset ──────────────────────────────────────────────────────── */
+/* ─── Page-local tokens ──────────────────────────────────────────────────────
+   Shared neutrals/semantic colors/spacing come from tokens.css. */
 :root {
-  --bg:          #eef2ff;
-  --surface:     #ffffffcc;
-  --surface-solid:#ffffff;
-  --border:      #c7d2fe;
-  --text:        #111827;
-  --text-muted:  #64748b;
-  --accent:      #0f766e;
-  --accent-dark: #115e59;
-  --danger:      #dc2626;
-  --radius:      16px;
-  --shadow:      0 10px 30px rgba(15, 23, 42, .10);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg:        #0b1020;
-    --surface:   #151a2fcc;
-    --surface-solid:#151a2f;
-    --border:    #334155;
-    --text:      #f9fafb;
-    --text-muted:#9ca3af;
-    --shadow:    0 12px 30px rgba(0,0,0,.45);
-  }
+  --radius: var(--radius-md);
+  --shadow: var(--shadow-md);
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -40,10 +20,10 @@
 }
 
 body {
-  font-family: 'Segoe UI Variable', 'Aptos', 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
   background:
-    radial-gradient(1200px 500px at 0% 0%, rgba(15, 118, 110, 0.14), transparent 70%),
-    radial-gradient(900px 450px at 100% 10%, rgba(14, 165, 233, 0.18), transparent 68%),
+    radial-gradient(1200px 500px at 0% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+    radial-gradient(900px 450px at 100% 10%, color-mix(in srgb, var(--info) 18%, transparent), transparent 68%),
     var(--bg);
   color: var(--text);
   font-size: 15px;
@@ -162,6 +142,51 @@ html.in-settings-drawer .page-footer {
   }
 }
 
+/* ─── Settings tabs ──────────────────────────────────────────────────────────── */
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+}
+
+.settings-tab {
+  flex: 1;
+  white-space: nowrap;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.settings-tab:hover {
+  background: var(--surface-2, color-mix(in srgb, var(--surface) 60%, var(--bg)));
+  color: var(--text);
+}
+
+.settings-tab.settings-tab--active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+  color: var(--on-accent);
+}
+
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-group[hidden] {
+  display: none;
+}
+
 /* ─── Card ───────────────────────────────────────────────────────────────────── */
 .card {
   background: var(--surface);
@@ -183,8 +208,7 @@ html.in-settings-drawer .page-footer {
   border-bottom: 1px solid var(--border);
 }
 
-.card--danger { border-color: #fca5a5; }
-@media (prefers-color-scheme: dark) { .card--danger { border-color: #7f1d1d; } }
+.card--danger { border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
 
 /* ─── Fields ─────────────────────────────────────────────────────────────────── */
 .field {
@@ -233,7 +257,7 @@ html.in-settings-drawer .page-footer {
 }
 
 .sync-health__value.sync-health__value--ok {
-  color: #16a34a;
+  color: var(--success);
 }
 
 .sync-health__value.sync-health__value--err {
@@ -527,6 +551,8 @@ input[type="password"]:focus {
 }
 .btn-secondary:hover { background: var(--border); }
 
+a.btn-secondary { display: inline-block; text-decoration: none; }
+
 .btn-danger {
   padding: 9px 18px;
   background: var(--danger);
@@ -624,21 +650,21 @@ button:disabled {
   font-size: 13px;
   color: var(--text-muted);
 }
-#backup-status.ok  { color: #16a34a; }
+#backup-status.ok  { color: var(--success); }
 #backup-status.err { color: var(--danger); }
 
 #splash-status {
   font-size: 13px;
   color: var(--text-muted);
 }
-#splash-status.ok  { color: #16a34a; }
+#splash-status.ok  { color: var(--success); }
 #splash-status.err { color: var(--danger); }
 
 #sync-status {
   font-size: 13px;
   color: var(--text-muted);
 }
-#sync-status.ok  { color: #16a34a; }
+#sync-status.ok  { color: var(--success); }
 #sync-status.err { color: var(--danger); }
 
 .splash-preview {

@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Browser Dials — Settings</title>
+  <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="options.css" />
 </head>
 <body>
@@ -23,7 +24,15 @@
       </div>
     </header>
 
+    <nav class="settings-tabs" role="tablist" aria-label="Settings sections">
+      <button class="settings-tab" role="tab" type="button" id="settings-tab-account-sync" data-settings-tab="account-sync" aria-selected="true" aria-controls="settings-group-account-sync">Account &amp; Sync</button>
+      <button class="settings-tab" role="tab" type="button" id="settings-tab-appearance" data-settings-tab="appearance" aria-selected="false" aria-controls="settings-group-appearance">Appearance</button>
+      <button class="settings-tab" role="tab" type="button" id="settings-tab-profiles" data-settings-tab="profiles" aria-selected="false" aria-controls="settings-group-profiles">Profiles</button>
+      <button class="settings-tab" role="tab" type="button" id="settings-tab-data-safety" data-settings-tab="data-safety" aria-selected="false" aria-controls="settings-group-data-safety">Data &amp; Safety</button>
+    </nav>
+
     <!-- ── Sync Mode ───────────────────────────────────────────────────── -->
+    <div id="settings-group-account-sync" class="settings-group" role="tabpanel" aria-labelledby="settings-tab-account-sync">
     <section class="card" id="section-sync">
       <h2>Storage Mode</h2>
       <p class="section-hint">Choose between local-only storage or syncing with your self-hosted server.</p>
@@ -114,12 +123,6 @@
           <div class="field-row" id="sync-login-actions-row">
             <button id="btn-sync-save" class="btn-secondary">Save Sync Settings</button>
             <button id="btn-sync-test" class="btn-secondary">Test Connection</button>
-            <span id="sync-status" aria-live="polite"></span>
-          </div>
-          <div id="sync-guidance" class="sync-guidance" hidden>
-            <span id="sync-guidance-text" class="field-hint">Sync action failed.</span>
-            <button id="btn-sync-retry-last" class="btn-secondary btn-sm" type="button">Retry</button>
-            <button id="btn-sync-open-help" class="btn-secondary btn-sm" type="button">Help</button>
           </div>
         </div>
 
@@ -138,14 +141,29 @@
           </div>
         </div>
 
+        <div class="field-row" id="sync-status-row">
+          <span id="sync-status" aria-live="polite"></span>
+        </div>
+        <div id="sync-guidance" class="sync-guidance" hidden>
+          <span id="sync-guidance-text" class="field-hint">Sync action failed.</span>
+          <button id="btn-sync-retry-last" class="btn-secondary btn-sm" type="button">Retry</button>
+          <button id="btn-sync-open-help" class="btn-secondary btn-sm" type="button">Help</button>
+        </div>
+
         <div class="field-row" id="sync-force-row">
           <button id="btn-sync-force" class="btn-secondary" type="button">Force Sync Now</button>
           <span id="sync-last-success" class="field-hint" aria-live="polite">Last sync: Never</span>
         </div>
+
+        <div class="field-row" id="sync-portal-row" hidden>
+          <a id="link-open-portal" class="btn-secondary" href="#" target="_blank" rel="noopener noreferrer">Manage account &amp; server &rarr;</a>
+        </div>
       </div>
     </section>
+    </div>
 
     <!-- ── Preferences ──────────────────────────────────────────────────── -->
+    <div id="settings-group-appearance" class="settings-group" role="tabpanel" aria-labelledby="settings-tab-appearance" hidden>
     <section class="card" id="section-prefs">
       <h2>Preferences</h2>
 
@@ -233,8 +251,10 @@
       </div>
       <img id="splash-preview" class="splash-preview hidden" alt="Splash preview" />
     </section>
+    </div>
 
     <!-- ── Profiles ─────────────────────────────────────────────────────── -->
+    <div id="settings-group-profiles" class="settings-group" role="tabpanel" aria-labelledby="settings-tab-profiles" hidden>
     <section class="card" id="section-profiles">
       <h2>Profiles</h2>
       <p class="section-hint">Manage your dial profiles. Deleting a profile removes all its dials.</p>
@@ -246,8 +266,10 @@
         <button id="btn-add-profile" class="btn-primary">Add Profile</button>
       </div>
     </section>
+    </div>
 
     <!-- ── Backup / Restore ─────────────────────────────────────────────── -->
+    <div id="settings-group-data-safety" class="settings-group" role="tabpanel" aria-labelledby="settings-tab-data-safety" hidden>
     <section class="card" id="section-backup">
       <h2>Backup / Restore</h2>
       <p class="section-hint">Export your local dials to JSON, or import a backup file.</p>
@@ -267,6 +289,7 @@
         <span class="field-hint" style="flex:1">Removes cached dials from this browser only.</span>
       </div>
     </section>
+    </div>
 
     <footer class="page-footer">
       <p>&copy; 2026 Browser Dials. All rights reserved.</p>
@@ -353,6 +376,7 @@
     </div>
   </div>
 
+  <script src="sync-client.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

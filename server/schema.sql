@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `username`      VARCHAR(100) NOT NULL,
   `password_hash` VARCHAR(255) NOT NULL,
   `is_active`     TINYINT(1)   NOT NULL DEFAULT 1,
+  `is_admin`      TINYINT(1)   NOT NULL DEFAULT 0,
   `settings_json` LONGTEXT     NULL,
   `created_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -37,6 +38,31 @@ CREATE TABLE IF NOT EXISTS `profiles` (
   KEY `idx_profiles_user` (`user_id`),
   KEY `idx_profiles_user_position` (`user_id`, `position`, `created_at`),
   CONSTRAINT `fk_profiles_user`
+    FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+    ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ─── Server settings (single row) ────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS `server_settings` (
+  `id`                    TINYINT(1)  NOT NULL DEFAULT 1,
+  `registration_enabled`  TINYINT(1)  NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO `server_settings` (`id`, `registration_enabled`) VALUES (1, 1);
+
+-- ─── Sessions ─────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS `sessions` (
+  `id`           VARCHAR(36) NOT NULL,
+  `user_id`      VARCHAR(36) NOT NULL,
+  `token_hash`   CHAR(64)    NOT NULL,
+  `created_at`   DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `expires_at`   DATETIME    NOT NULL,
+  `last_used_at` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `revoked_at`   DATETIME    NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_sessions_token_hash` (`token_hash`),
+  KEY `idx_sessions_user_id` (`user_id`),
+  CONSTRAINT `fk_sessions_user`
     FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
     ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

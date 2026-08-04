@@ -4,10 +4,36 @@ const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db');
 const { hashPassword, verifyPassword } = require('../security');
+const {
+  createSessionToken,
+  revokeSessionToken,
+  revokeAllSessionsForUser,
+  listSessionsForUser,
+  revokeSessionById,
+} = require('../lib/session');
 const { ensureJsonObjectBody, validateWith } = require('../middleware/validate');
 const { sendError } = require('../lib/http');
+const requireAuth = require('../middleware/auth');
+const { getRegistrationEnabled } = require('../lib/settings');
 
 const router = express.Router();
+
+function validateDeleteAccountPayload(req) {
+  const currentPassword = String(req.body?.current_password || '');
+  if (!currentPassword) {
+    return 'current_password is required';
+  }
+  return null;
+}
+
+function validateLoginPayload(req) {
+  const username = String(req.body?.username || '').trim();
+  const password = String(req.body?.password || '');
+  if (!username || !password) {
+    return 'username and password are required';
+  }
+  return null;
+}
 
 function validateRegisterPayload(req) {
   const username = String(req.body?.username || '').trim();
@@ -30,12 +56,11 @@ function validateRegisterPayload(req) {
 }
 
 function validateChangePasswordPayload(req) {
-  const username = String(req.headers['x-sync-user'] || req.body?.username || '').trim();
   const currentPassword = String(req.body?.current_password || '');
   const nextPassword = String(req.body?.new_password || '');
 
-  if (!username || !currentPassword || !nextPassword) {
-    return 'username, current_password and new_password are required';
+  if (!currentPassword || !nextPassword) {
+    return 'current_password and new_password are required';
   }
   if (nextPassword.length < 8 || nextPassword.length > 200) {
     return 'new_password must be 8-200 characters';
@@ -44,11 +69,62 @@ function validateChangePasswordPayload(req) {
   return null;
 }
 
+router.post('/login', ensureJsonObjectBody, validateWith(validateLoginPayload), async (req, res) => {
+  const username = String(req.body?.username || '').trim();
+  const password = String(req.body?.password || '');
+
+  try {
+    const [rows] = await db.execute(
+      'SELECT id, username, password_hash, is_active FROM users WHERE username = ? LIMIT 1',
+      [username]
+    );
+    if (rows.length === 0) {
+      return sendError(res, 403, 'INVALID_USER_CREDENTIALS', 'Invalid user credentials');
+    }
+
+    const user = rows[0];
+    if (!user.is_active) {
+      return sendError(res, 403, 'USER_DISABLED', 'User is disabled');
+    }
+    if (!verifyPassword(password, user.password_hash)) {
+      return sendError(res, 403, 'INVALID_USER_CREDENTIALS', 'Invalid user credentials');
+    }
+
+    const { token, expiresAt } = await createSessionToken(user.id);
+    return res.json({ ok: true, token, expires_at: expiresAt.toISOString(), username: user.username });
+  } catch (err) {
+    console.error('Login error:', err.message);
+    return sendError(res, 500, 'LOGIN_FAILED', 'could not log in');
+  }
+});
+
+router.post('/logout', ensureJsonObjectBody, async (req, res) => {
+  const token = String(req.headers['x-sync-token'] || req.body?.token || '').trim();
+  if (token) {
+    await revokeSessionToken(token);
+  }
+  return res.json({ ok: true });
+});
+
+router.get('/registration-status', async (req, res) => {
+  try {
+    const enabled = await getRegistrationEnabled();
+    return res.json({ enabled });
+  } catch (err) {
+    console.error('Registration status error:', err.message);
+    return sendError(res, 500, 'REGISTRATION_STATUS_FAILED', 'could not load registration status');
+  }
+});
+
 router.post('/register', ensureJsonObjectBody, validateWith(validateRegisterPayload), async (req, res) => {
   const username = String(req.body?.username || '').trim();
   const password = String(req.body?.password || '');
 
   try {
+    if (!(await getRegistrationEnabled())) {
+      return sendError(res, 403, 'REGISTRATION_DISABLED', 'Registration is currently disabled');
+    }
+
     const [existing] = await db.execute('SELECT id FROM users WHERE username = ? LIMIT 1', [username]);
     if (existing.length > 0) {
       return sendError(res, 409, 'USERNAME_EXISTS', 'username already exists');
@@ -66,15 +142,14 @@ router.post('/register', ensureJsonObjectBody, validateWith(validateRegisterPayl
   }
 });
 
-router.post('/change-password', ensureJsonObjectBody, validateWith(validateChangePasswordPayload), async (req, res) => {
-  const username = String(req.headers['x-sync-user'] || req.body?.username || '').trim();
+router.post('/change-password', requireAuth, ensureJsonObjectBody, validateWith(validateChangePasswordPayload), async (req, res) => {
   const currentPassword = String(req.body?.current_password || '');
   const nextPassword = String(req.body?.new_password || '');
 
   try {
     const [rows] = await db.execute(
-      'SELECT id, password_hash, is_active FROM users WHERE username = ? LIMIT 1',
-      [username]
+      'SELECT id, password_hash, is_active FROM users WHERE id = ? LIMIT 1',
+      [req.auth.userId]
     );
     if (rows.length === 0) {
       return sendError(res, 404, 'USER_NOT_FOUND', 'user not found');
@@ -92,10 +167,112 @@ router.post('/change-password', ensureJsonObjectBody, validateWith(validateChang
     }
 
     await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [hashPassword(nextPassword), user.id]);
-    return res.json({ ok: true });
+    await revokeAllSessionsForUser(user.id);
+    const { token, expiresAt } = await createSessionToken(user.id);
+    return res.json({ ok: true, token, expires_at: expiresAt.toISOString() });
   } catch (err) {
     console.error('Change password error:', err.message);
     return sendError(res, 500, 'CHANGE_PASSWORD_FAILED', 'could not change password');
+  }
+});
+
+router.get('/me', requireAuth, async (req, res) => {
+  try {
+    const [rows] = await db.execute(
+      'SELECT username, is_admin, created_at FROM users WHERE id = ? LIMIT 1',
+      [req.auth.userId]
+    );
+    if (rows.length === 0) {
+      return sendError(res, 404, 'USER_NOT_FOUND', 'user not found');
+    }
+    const user = rows[0];
+    return res.json({
+      username: user.username,
+      isAdmin: !!user.is_admin,
+      createdAt: user.created_at,
+    });
+  } catch (err) {
+    console.error('Get me error:', err.message);
+    return sendError(res, 500, 'GET_ME_FAILED', 'could not load account');
+  }
+});
+
+router.delete('/me', requireAuth, ensureJsonObjectBody, validateWith(validateDeleteAccountPayload), async (req, res) => {
+  const currentPassword = String(req.body?.current_password || '');
+
+  try {
+    const [rows] = await db.execute(
+      'SELECT password_hash FROM users WHERE id = ? LIMIT 1',
+      [req.auth.userId]
+    );
+    if (rows.length === 0) {
+      return sendError(res, 404, 'USER_NOT_FOUND', 'user not found');
+    }
+    if (!verifyPassword(currentPassword, rows[0].password_hash)) {
+      return sendError(res, 403, 'INVALID_CURRENT_PASSWORD', 'current password is incorrect');
+    }
+
+    await db.execute('DELETE FROM users WHERE id = ?', [req.auth.userId]);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('Delete account error:', err.message);
+    return sendError(res, 500, 'DELETE_ACCOUNT_FAILED', 'could not delete account');
+  }
+});
+
+router.get('/sessions', requireAuth, async (req, res) => {
+  try {
+    const sessions = await listSessionsForUser(req.auth.userId);
+    return res.json(sessions);
+  } catch (err) {
+    console.error('List sessions error:', err.message);
+    return sendError(res, 500, 'LIST_SESSIONS_FAILED', 'could not list sessions');
+  }
+});
+
+router.delete('/sessions/:id', requireAuth, async (req, res) => {
+  try {
+    const revoked = await revokeSessionById(req.auth.userId, req.params.id);
+    if (!revoked) {
+      return sendError(res, 404, 'SESSION_NOT_FOUND', 'session not found');
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('Revoke session error:', err.message);
+    return sendError(res, 500, 'REVOKE_SESSION_FAILED', 'could not revoke session');
+  }
+});
+
+router.post('/logout-all', requireAuth, async (req, res) => {
+  try {
+    await revokeAllSessionsForUser(req.auth.userId);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('Logout-all error:', err.message);
+    return sendError(res, 500, 'LOGOUT_ALL_FAILED', 'could not log out all sessions');
+  }
+});
+
+router.get('/server-info', requireAuth, async (req, res) => {
+  try {
+    const [[profileCountRow]] = await db.execute(
+      'SELECT COUNT(*) AS count FROM profiles WHERE user_id = ?',
+      [req.auth.userId]
+    );
+    const [[dialCountRow]] = await db.execute(
+      `SELECT COUNT(*) AS count FROM dials d
+       INNER JOIN profiles p ON p.id = d.profile_id
+       WHERE p.user_id = ?`,
+      [req.auth.userId]
+    );
+
+    return res.json({
+      profileCount: profileCountRow.count,
+      dialCount: dialCountRow.count,
+    });
+  } catch (err) {
+    console.error('Server info error:', err.message);
+    return sendError(res, 500, 'SERVER_INFO_FAILED', 'could not load server info');
   }
 });
 

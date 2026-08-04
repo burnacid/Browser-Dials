@@ -26,11 +26,11 @@ function debug(...args) {
 const STORAGE_KEY_STATE       = 'dials_state';      // { profiles: […] }
 const STORAGE_KEY_ACTIVE      = 'active_profile_id';
 const STORAGE_KEY_OPEN_IN_TAB = 'open_in_new_tab';
-const STORAGE_KEY_SYNC_MODE = 'sync_mode';
-const STORAGE_KEY_SYNC_SERVER_URL = 'sync_server_url';
-const STORAGE_KEY_SYNC_API_KEY = 'sync_api_key';
-const STORAGE_KEY_SYNC_USERNAME = 'sync_username';
-const STORAGE_KEY_SYNC_PASSWORD = 'sync_password';
+const STORAGE_KEY_SYNC_MODE = SyncClient.STORAGE_KEY_SYNC_MODE;
+const STORAGE_KEY_SYNC_SERVER_URL = SyncClient.STORAGE_KEY_SYNC_SERVER_URL;
+const STORAGE_KEY_SYNC_API_KEY = SyncClient.STORAGE_KEY_SYNC_API_KEY;
+const STORAGE_KEY_SYNC_USERNAME = SyncClient.STORAGE_KEY_SYNC_USERNAME;
+const STORAGE_KEY_SYNC_TOKEN = SyncClient.STORAGE_KEY_SYNC_TOKEN;
 const STORAGE_KEY_SYNC_LAST_PULL_AT = 'sync_last_pull_at';
 const STORAGE_KEY_SEARCH_ENABLED = 'search_enabled';
 const STORAGE_KEY_SEARCH_ENGINE  = 'search_engine';
@@ -63,7 +63,7 @@ let syncMode = 'local';
 let syncServerUrl = '';
 let syncApiKey = '';
 let syncUsername = '';
-let syncPassword = '';
+let syncToken = '';
 let syncLastPullAt = 0;
 let searchEnabled = true;
 let searchEngine = 'google';
@@ -408,7 +408,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     STORAGE_KEY_SYNC_SERVER_URL,
     STORAGE_KEY_SYNC_API_KEY,
     STORAGE_KEY_SYNC_USERNAME,
-    STORAGE_KEY_SYNC_PASSWORD,
+    STORAGE_KEY_SYNC_TOKEN,
     STORAGE_KEY_SYNC_LAST_PULL_AT,
     STORAGE_KEY_SEARCH_ENABLED,
     STORAGE_KEY_SEARCH_ENGINE,
@@ -434,7 +434,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   syncServerUrl = stored[STORAGE_KEY_SYNC_SERVER_URL] || '';
   syncApiKey = stored[STORAGE_KEY_SYNC_API_KEY] || '';
   syncUsername = stored[STORAGE_KEY_SYNC_USERNAME] || '';
-  syncPassword = stored[STORAGE_KEY_SYNC_PASSWORD] || '';
+  syncToken = stored[STORAGE_KEY_SYNC_TOKEN] || '';
   syncLastPullAt = Number(stored[STORAGE_KEY_SYNC_LAST_PULL_AT]) || 0;
   searchEnabled = stored[STORAGE_KEY_SEARCH_ENABLED] ?? true;
   searchEngine  = stored[STORAGE_KEY_SEARCH_ENGINE] || 'google';
@@ -456,7 +456,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     && !!syncServerUrl
     && !!syncApiKey
     && !!syncUsername
-    && !!syncPassword;
+    && !!syncToken;
   const isSyncDue = hasSyncCredentials
     && (!syncLastPullAt || (Date.now() - syncLastPullAt) >= SYNC_PULL_INTERVAL_MS);
 
@@ -511,12 +511,12 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes[STORAGE_KEY_OPEN_IN_TAB]) {
     openInNewTab = changes[STORAGE_KEY_OPEN_IN_TAB].newValue ?? false;
   }
-  if (changes[STORAGE_KEY_SYNC_MODE] || changes[STORAGE_KEY_SYNC_SERVER_URL] || changes[STORAGE_KEY_SYNC_API_KEY] || changes[STORAGE_KEY_SYNC_USERNAME] || changes[STORAGE_KEY_SYNC_PASSWORD]) {
+  if (changes[STORAGE_KEY_SYNC_MODE] || changes[STORAGE_KEY_SYNC_SERVER_URL] || changes[STORAGE_KEY_SYNC_API_KEY] || changes[STORAGE_KEY_SYNC_USERNAME] || changes[STORAGE_KEY_SYNC_TOKEN]) {
     syncMode = (changes[STORAGE_KEY_SYNC_MODE]?.newValue) ?? syncMode;
     syncServerUrl = (changes[STORAGE_KEY_SYNC_SERVER_URL]?.newValue) ?? syncServerUrl;
     syncApiKey = (changes[STORAGE_KEY_SYNC_API_KEY]?.newValue) ?? syncApiKey;
     syncUsername = (changes[STORAGE_KEY_SYNC_USERNAME]?.newValue) ?? syncUsername;
-    syncPassword = (changes[STORAGE_KEY_SYNC_PASSWORD]?.newValue) ?? syncPassword;
+    syncToken = (changes[STORAGE_KEY_SYNC_TOKEN]?.newValue) ?? syncToken;
     loadInitialState(true).then(() => {
       renderAll();
       setSyncStatus(syncMode === 'server' ? 'Server sync enabled' : 'Local only');
@@ -796,13 +796,13 @@ function buildDialCard(dial, allDials) {
 
   const editBtn   = document.createElement('button');
   editBtn.title   = 'Edit';
-  editBtn.textContent = '✏';
+  SyncClient.setIcon(editBtn, 'edit');
   editBtn.addEventListener('click', e => { e.stopPropagation(); openEditModal(dial); });
 
   const deleteBtn   = document.createElement('button');
   deleteBtn.className = 'btn-delete';
   deleteBtn.title   = 'Delete';
-  deleteBtn.textContent = '🗑';
+  SyncClient.setIcon(deleteBtn, 'delete');
   deleteBtn.addEventListener('click', e => { e.stopPropagation(); confirmDeleteDial(dial); });
 
   actions.appendChild(editBtn);
@@ -902,7 +902,7 @@ function buildFolderIcon(dial) {
   if (items.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'dial-card__avatar';
-    empty.textContent = '📁';
+    SyncClient.setIcon(empty, 'folder');
     empty.style.background = '#0f766e';
     return empty;
   }
@@ -1503,7 +1503,7 @@ function renderFolderItems() {
 
     const editBtn = document.createElement('button');
     editBtn.title = 'Edit';
-    editBtn.textContent = '✏';
+    SyncClient.setIcon(editBtn, 'edit');
     editBtn.addEventListener('click', e => {
       e.stopPropagation();
       closeFolderTileMenus();
@@ -1513,7 +1513,7 @@ function renderFolderItems() {
     const delBtn = document.createElement('button');
     delBtn.className = 'btn-delete';
     delBtn.title = 'Delete';
-    delBtn.textContent = '🗑';
+    SyncClient.setIcon(delBtn, 'delete');
     delBtn.addEventListener('click', async e => {
       e.stopPropagation();
       folder.items = folder.items.filter(i => i.id !== item.id);
@@ -2340,9 +2340,9 @@ async function saveLocal() {
 async function loadInitialState(forcePull = false) {
   debug('loadInitialState called', { forcePull, syncMode, syncLastPullAt });
   if (syncMode === 'server') {
-    if (!syncServerUrl || !syncApiKey || !syncUsername || !syncPassword) {
+    if (!syncServerUrl || !syncApiKey || !syncUsername || !syncToken) {
       debug('Server mode incomplete - missing credentials');
-      setSyncStatus('Server mode requires URL, API key, username, and password.', true);
+      setSyncStatus('Log in to server sync in Settings.', true);
       return;
     }
     const now = Date.now();
@@ -2374,7 +2374,12 @@ async function loadInitialState(forcePull = false) {
       return;
     } catch (err) {
       debug('Server sync failed, using cache:', err.message);
-      setSyncStatus(`Sync unavailable, using cache: ${err.message}`, true);
+      if (err.message.includes('401') || err.message.includes('403')) {
+        syncToken = '';
+        setSyncStatus('Session expired — log in again in Settings.', true);
+      } else {
+        setSyncStatus(`Sync unavailable, using cache: ${err.message}`, true);
+      }
     }
   } else {
     debug('Local mode - skipping server sync');
@@ -2571,14 +2576,13 @@ async function fetchServerState() {
   debug('fetchServerState - connecting to', syncServerUrl);
   const resp = await fetch(`${syncServerUrl}/api/sync`, {
     method: 'GET',
-    headers: {
-      Authorization: `Bearer ${syncApiKey}`,
-      'X-Sync-User': syncUsername,
-      'X-Sync-Password': syncPassword,
-    },
+    headers: SyncClient.authHeaders({ apiKey: syncApiKey, token: syncToken }),
   });
   if (!resp.ok) {
     debug('Server returned HTTP', resp.status);
+    if (resp.status === 401 || resp.status === 403) {
+      await SyncClient.clearSession();
+    }
     throw new Error(`HTTP ${resp.status}`);
   }
   const body = await resp.json();
@@ -2605,13 +2609,14 @@ async function pushStateToServer() {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${syncApiKey}`,
-      'X-Sync-User': syncUsername,
-      'X-Sync-Password': syncPassword,
+      ...SyncClient.authHeaders({ apiKey: syncApiKey, token: syncToken }),
     },
     body: JSON.stringify(payload),
   });
   if (!resp.ok) {
+    if (resp.status === 401 || resp.status === 403) {
+      await SyncClient.clearSession();
+    }
     throw new Error(`HTTP ${resp.status}`);
   }
   setSyncStatus('Synced', false);
@@ -2653,13 +2658,13 @@ function renderSyncStatusChip() {
   if (!el) return;
 
   const tone = syncStatusState.tone || 'muted';
-  const icon = tone === 'err' ? '⚠' : (syncMode === 'server' ? '✓' : '•');
+  const iconName = tone === 'err' ? 'status-warning' : (syncMode === 'server' ? 'status-success' : 'status-muted');
   const label = syncStatusState.message || (syncMode === 'server' ? 'Server sync enabled' : 'Local only');
   const freshness = getSyncFreshnessLabel();
 
   el.className = `sync-status sync-status--${tone}`;
   el.innerHTML = `
-    <span class="sync-status__icon" aria-hidden="true">${icon}</span>
+    <span class="sync-status__icon" aria-hidden="true"><svg class="icon"><use href="icons/ui-sprite.svg#${iconName}"></use></svg></span>
     <span class="sync-status__label">${label}</span>
     <span class="sync-status__meta">${freshness}</span>
   `;
@@ -3123,8 +3128,8 @@ async function syncNowFromTopbar() {
       showToast('Switch to server mode in Settings to sync', 'ok');
       return;
     }
-    if (!syncServerUrl || !syncApiKey || !syncUsername || !syncPassword) {
-      setSyncStatus('Sync credentials missing', true);
+    if (!syncServerUrl || !syncApiKey || !syncUsername || !syncToken) {
+      setSyncStatus('Log in to server sync in Settings', true);
       return;
     }
 

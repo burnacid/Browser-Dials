@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Browser Dials — Account Portal</title>
+  <link rel="stylesheet" href="portal.css" />
+</head>
+<body>
+  <div id="a11y-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <header class="page-header">
+    <div class="page-header__brand">
+      <h1>Browser Dials</h1>
+      <p class="subtitle">Account Portal</p>
+    </div>
+    <nav id="main-nav" class="main-nav" hidden>
+      <button class="nav-tab" type="button" data-nav-tab="dashboard">Dashboard</button>
+      <button class="nav-tab" type="button" data-nav-tab="account">Account</button>
+      <button class="nav-tab" type="button" data-nav-tab="data">My Data</button>
+      <button class="nav-tab" type="button" data-nav-tab="admin" id="nav-tab-admin" hidden>Admin</button>
+      <button class="nav-tab nav-tab--logout" type="button" id="btn-logout">Log out</button>
+    </nav>
+  </header>
+
+  <main id="app">
+    <!-- ── Logged-out: single login screen, register link shown only if open ── -->
+    <section id="view-auth" class="card card--auth">
+      <h2 id="auth-heading">Log in</h2>
+
+      <div class="field">
+        <label for="auth-username">Username</label>
+        <input id="auth-username" type="text" placeholder="e.g. alice" maxlength="100" autocomplete="username" />
+      </div>
+
+      <div class="field">
+        <label for="auth-password">Password</label>
+        <input id="auth-password" type="password" placeholder="Password" maxlength="200" autocomplete="current-password" />
+      </div>
+
+      <div class="field-row">
+        <button id="btn-auth-submit" class="btn-primary" type="button">Log in</button>
+        <span id="auth-status" aria-live="polite"></span>
+      </div>
+
+      <p id="auth-register-hint" class="section-hint" hidden>
+        Don't have an account? <a href="#" id="link-toggle-register">Create one</a>
+      </p>
+      <p id="auth-back-to-login-hint" class="section-hint" hidden>
+        <a href="#" id="link-back-to-login">&larr; Back to log in</a>
+      </p>
+    </section>
+
+    <!-- ── Dashboard ────────────────────────────────────────────────────── -->
+    <section id="view-dashboard" class="card view" hidden>
+      <h2>Dashboard</h2>
+      <div id="dashboard-health" class="stat-grid"></div>
+    </section>
+
+    <!-- ── Account ──────────────────────────────────────────────────────── -->
+    <section id="view-account" class="card view" hidden>
+      <h2>Account</h2>
+      <div id="account-summary" class="stat-grid"></div>
+
+      <h3>Change password</h3>
+      <div class="field">
+        <label for="account-current-password">Current password</label>
+        <input id="account-current-password" type="password" maxlength="200" autocomplete="current-password" />
+      </div>
+      <div class="field">
+        <label for="account-new-password">New password</label>
+        <input id="account-new-password" type="password" maxlength="200" autocomplete="new-password" />
+      </div>
+      <div class="field">
+        <label for="account-confirm-password">Confirm new password</label>
+        <input id="account-confirm-password" type="password" maxlength="200" autocomplete="new-password" />
+      </div>
+      <div class="field-row">
+        <button id="btn-change-password" class="btn-secondary" type="button">Change Password</button>
+        <span id="account-password-status" aria-live="polite"></span>
+      </div>
+
+      <h3>Active sessions</h3>
+      <p class="section-hint">Devices/browsers currently logged in to your account.</p>
+      <ul id="session-list" class="item-list"></ul>
+      <div class="field-row">
+        <button id="btn-logout-all" class="btn-secondary" type="button">Log out everywhere</button>
+      </div>
+
+      <h3 class="danger-heading">Danger Zone</h3>
+      <div class="card card--danger">
+        <div class="field">
+          <label for="account-delete-password">Current password</label>
+          <input id="account-delete-password" type="password" maxlength="200" autocomplete="current-password" />
+        </div>
+        <div class="field-row">
+          <button id="btn-delete-account" class="btn-danger" type="button">Delete my account</button>
+          <span id="account-delete-status" aria-live="polite"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── My Data (read-only) ─────────────────────────────────────────── -->
+    <section id="view-data" class="card view" hidden>
+      <h2>My Data</h2>
+      <p class="section-hint">Read-only view of your synced profiles and dials. Use the extension to edit.</p>
+      <div id="data-tree"></div>
+    </section>
+
+    <!-- ── Admin ────────────────────────────────────────────────────────── -->
+    <section id="view-admin" class="card view" hidden>
+      <h2>Admin</h2>
+
+      <div id="admin-stats" class="stat-grid"></div>
+
+      <h3>Server API key</h3>
+      <div id="admin-api-key" class="stat-grid"></div>
+
+      <h3>Registrations</h3>
+      <label class="toggle-row">
+        <input id="admin-toggle-registration" type="checkbox" />
+        <span class="toggle-label">Allow new accounts to register</span>
+      </label>
+      <span id="admin-registration-status" aria-live="polite" class="section-hint"></span>
+
+      <h3>Users</h3>
+      <table id="admin-users-table" class="data-table">
+        <thead>
+          <tr>
+            <th>Username</th>
+            <th>Status</th>
+            <th>Role</th>
+            <th>Profiles</th>
+            <th>Dials</th>
+            <th>Created</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="admin-users-body"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="portal.js"></script>
+</body>
+</html>

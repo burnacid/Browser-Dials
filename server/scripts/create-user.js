@@ -7,11 +7,13 @@ const db = require('../db');
 const { hashPassword } = require('../security');
 
 async function run() {
-  const username = (process.argv[2] || '').trim();
-  const password = process.argv[3] || '';
+  const args = process.argv.slice(2).filter(arg => arg !== '--admin');
+  const isAdmin = process.argv.includes('--admin');
+  const username = (args[0] || '').trim();
+  const password = args[1] || '';
 
   if (!username || !password) {
-    console.error('Usage: node scripts/create-user.js <username> <password>');
+    console.error('Usage: node scripts/create-user.js <username> <password> [--admin]');
     process.exit(1);
   }
 
@@ -23,10 +25,10 @@ async function run() {
     }
 
     await db.execute(
-      'INSERT INTO users (id, username, password_hash, is_active) VALUES (?, ?, ?, 1)',
-      [uuidv4(), username, hashPassword(password)]
+      'INSERT INTO users (id, username, password_hash, is_active, is_admin) VALUES (?, ?, ?, 1, ?)',
+      [uuidv4(), username, hashPassword(password), isAdmin ? 1 : 0]
     );
-    console.log(`Created user: ${username}`);
+    console.log(`Created user${isAdmin ? ' (admin)' : ''}: ${username}`);
     process.exit(0);
   } catch (err) {
     console.error('Failed to create user:', err.message);

@@ -8,26 +8,21 @@ const path       = require('path');
 const { v4: uuidv4 } = require('uuid');
 const db         = require('./db');
 const { hashPassword } = require('./security');
-const requireApiKey = require('./middleware/apiKey');
 const requireAuth = require('./middleware/auth');
+const { requireAdmin } = require('./middleware/auth');
 const authRouter = require('./routes/auth');
 const profilesRouter = require('./routes/profiles');
 const dialsRouter    = require('./routes/dials');
+const adminRouter    = require('./routes/admin');
+const { maskSecret } = require('./lib/http');
 
 const app  = express();
 const PORT = parseInt(process.env.PORT || '3737', 10);
 
-function maskSecret(value) {
-  const text = String(value || '');
-  if (!text) return '';
-  if (text.length <= 4) return '*'.repeat(text.length);
-  return `${text.slice(0, 2)}***${text.slice(-2)}`;
-}
-
 function sanitizeBody(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return body;
   const clone = { ...body };
-  const sensitiveKeys = ['password', 'current_password', 'new_password', 'confirm_password', 'sync_password', 'api_key'];
+  const sensitiveKeys = ['password', 'current_password', 'new_password', 'confirm_password', 'sync_password', 'api_key', 'token'];
   for (const key of sensitiveKeys) {
     if (key in clone) {
       clone[key] = maskSecret(clone[key]);
@@ -55,7 +50,7 @@ app.use(cors({
     }
   },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Sync-Token'],
 }));
 
 // ─── Body parsing ─────────────────────────────────────────────────────────────
@@ -68,16 +63,15 @@ app.use((req, res, next) => {
   const maskedAuth = authHeader.startsWith('Bearer ')
     ? `Bearer ${maskSecret(authHeader.slice(7).trim())}`
     : authHeader;
-  const maskedSyncPassword = req.headers['x-sync-password']
-    ? maskSecret(req.headers['x-sync-password'])
+  const maskedSyncToken = req.headers['x-sync-token']
+    ? maskSecret(req.headers['x-sync-token'])
     : '';
 
   logHttp('incoming', {
     method: req.method,
     path: req.originalUrl,
     auth: maskedAuth,
-    syncUser: String(req.headers['x-sync-user'] || ''),
-    syncPassword: maskedSyncPassword,
+    syncToken: maskedSyncToken,
     body: sanitizeBody(req.body),
   });
 
@@ -96,8 +90,12 @@ app.use((req, res, next) => {
 // ─── Static uploads ───────────────────────────────────────────────────────────
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-// ─── Registration route (API key only) ───────────────────────────────────────
-app.use('/api/auth', requireApiKey, authRouter);
+// ─── Account/admin portal ──────────────────────────────────────────────────────
+app.use('/portal', express.static(path.join(__dirname, 'public', 'portal')));
+app.get('/', (req, res) => res.redirect('/portal/'));
+
+// ─── Login / register — public; individual routes gate themselves as needed ──
+app.use('/api/auth', authRouter);
 
 // ─── Auth on all /api routes ──────────────────────────────────────────────────
 app.use('/api', requireAuth);
@@ -107,6 +105,9 @@ app.use('/api/profiles', profilesRouter);
 app.use('/api/profiles/:profileId/dials', dialsRouter);
 // Also allow flat dial routes (update / delete / icon — no profileId needed)
 app.use('/api/dials', dialsRouter);
+
+// ─── Admin (requires an admin session on top of the standard /api auth) ──────
+app.use('/api/admin', requireAdmin, adminRouter);
 
 // ─── Full-state sync — GET ────────────────────────────────────────────────────
 app.get('/api/sync', async (req, res) => {
@@ -439,6 +440,7 @@ async function ensureSchema() {
       username VARCHAR(100) NOT NULL,
       password_hash VARCHAR(255) NOT NULL,
       is_active TINYINT(1) NOT NULL DEFAULT 1,
+      is_admin TINYINT(1) NOT NULL DEFAULT 0,
       settings_json LONGTEXT NULL,
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
@@ -457,6 +459,48 @@ async function ensureSchema() {
       PRIMARY KEY (id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
   );
+
+  await db.execute(
+    `CREATE TABLE IF NOT EXISTS server_settings (
+      id TINYINT(1) NOT NULL DEFAULT 1,
+      registration_enabled TINYINT(1) NOT NULL DEFAULT 1,
+      PRIMARY KEY (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+  );
+  await db.execute('INSERT IGNORE INTO server_settings (id, registration_enabled) VALUES (1, 1)');
+
+  await db.execute(
+    `CREATE TABLE IF NOT EXISTS sessions (
+      id VARCHAR(36) NOT NULL,
+      user_id VARCHAR(36) NOT NULL,
+      token_hash CHAR(64) NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      expires_at DATETIME NOT NULL,
+      last_used_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      revoked_at DATETIME NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_sessions_token_hash (token_hash),
+      KEY idx_sessions_user_id (user_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+  );
+
+  const [sessionsFkRows] = await db.execute(
+    `SELECT CONSTRAINT_NAME
+     FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS
+     WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'sessions' AND CONSTRAINT_NAME = 'fk_sessions_user'`
+  );
+  if (sessionsFkRows.length === 0) {
+    try {
+      await db.execute(
+        `ALTER TABLE sessions
+         ADD CONSTRAINT fk_sessions_user
+         FOREIGN KEY (user_id) REFERENCES users(id)
+         ON DELETE CASCADE ON UPDATE CASCADE`
+      );
+    } catch (err) {
+      console.warn('Could not add fk_sessions_user yet:', err.message);
+    }
+  }
 
   await db.execute(
     `CREATE TABLE IF NOT EXISTS dials (
@@ -489,6 +533,15 @@ async function ensureSchema() {
   );
   if (userSettingsColumns.length === 0) {
     await db.execute('ALTER TABLE users ADD COLUMN settings_json LONGTEXT NULL AFTER is_active');
+  }
+
+  const [userIsAdminColumns] = await db.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'is_admin'`
+  );
+  if (userIsAdminColumns.length === 0) {
+    await db.execute('ALTER TABLE users ADD COLUMN is_admin TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active');
   }
 
   const [profileIndexRows] = await db.execute(
@@ -579,13 +632,19 @@ async function seedInitialUser() {
   if (!username || !password) return;
 
   try {
-    const [rows] = await db.execute('SELECT id FROM users WHERE username = ? LIMIT 1', [username]);
-    if (rows.length > 0) return;
+    const [rows] = await db.execute('SELECT id, is_admin FROM users WHERE username = ? LIMIT 1', [username]);
+    if (rows.length > 0) {
+      if (!rows[0].is_admin) {
+        await db.execute('UPDATE users SET is_admin = 1 WHERE id = ?', [rows[0].id]);
+        console.log(`Promoted default sync user to admin: ${username}`);
+      }
+      return;
+    }
     await db.execute(
-      'INSERT INTO users (id, username, password_hash, is_active) VALUES (?, ?, ?, 1)',
+      'INSERT INTO users (id, username, password_hash, is_active, is_admin) VALUES (?, ?, ?, 1, 1)',
       [uuidv4(), username, hashPassword(password)]
     );
-    console.log(`Seeded default sync user: ${username}`);
+    console.log(`Seeded default sync user (admin): ${username}`);
   } catch (err) {
     console.warn('Could not seed default user (ensure users table exists):', err.message);
   }

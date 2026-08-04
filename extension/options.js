@@ -38,11 +38,10 @@ function announceA11y(message) {
 const STORAGE_KEY_STATE       = 'dials_state';
 const STORAGE_KEY_ACTIVE      = 'active_profile_id';
 const STORAGE_KEY_OPEN_IN_TAB = 'open_in_new_tab';
-const STORAGE_KEY_SYNC_MODE = 'sync_mode';
-const STORAGE_KEY_SYNC_SERVER_URL = 'sync_server_url';
-const STORAGE_KEY_SYNC_API_KEY = 'sync_api_key';
-const STORAGE_KEY_SYNC_USERNAME = 'sync_username';
-const STORAGE_KEY_SYNC_PASSWORD = 'sync_password';
+const STORAGE_KEY_SYNC_MODE = SyncClient.STORAGE_KEY_SYNC_MODE;
+const STORAGE_KEY_SYNC_SERVER_URL = SyncClient.STORAGE_KEY_SYNC_SERVER_URL;
+const STORAGE_KEY_SYNC_API_KEY = SyncClient.STORAGE_KEY_SYNC_API_KEY;
+const STORAGE_KEY_SYNC_USERNAME = SyncClient.STORAGE_KEY_SYNC_USERNAME;
 const STORAGE_KEY_SYNC_LAST_SUCCESS_AT = 'sync_last_success_at';
 const STORAGE_KEY_SYNC_LAST_SNAPSHOT_HASH = 'sync_last_snapshot_hash';
 const STORAGE_KEY_SYNC_AUTH_VIEW = 'sync_auth_view';
@@ -384,7 +383,7 @@ async function buildSyncSettingsPayload() {
 
 async function syncSettingsToServerIfEnabled() {
   const syncConfig = await getSyncConfig();
-  if (!(syncConfig.mode === 'server' && syncConfig.serverUrl && syncConfig.apiKey && syncConfig.username && syncConfig.password)) {
+  if (!SyncClient.hasCredentials(syncConfig)) {
     return;
   }
   const latestState = await getLatestLocalStateForSync();
@@ -431,7 +430,7 @@ async function retryLastSyncAction() {
 async function forceSyncNow() {
   setLastSyncAction('force');
   debug('forceSyncNow called');
-  const draft = getDraftSyncConfigFromInputs();
+  const draft = await getSyncConfig();
   if (draft.mode !== 'server') {
     debug('Not in server mode');
     setSyncStatus('Switch mode to "Sync to server" to force sync.', 'err');
@@ -442,9 +441,9 @@ async function forceSyncNow() {
     setSyncStatus('Enter a valid server URL to force sync.', 'err');
     return;
   }
-  if (!draft.apiKey || !draft.username || !draft.password) {
+  if (!draft.apiKey || !draft.username || !draft.token) {
     debug('Missing sync credentials');
-    setSyncStatus('API key, username, and password are required for force sync.', 'err');
+    setSyncStatus('Log in before force syncing.', 'err');
     return;
   }
 
@@ -837,7 +836,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     STORAGE_KEY_SYNC_SERVER_URL,
     STORAGE_KEY_SYNC_API_KEY,
     STORAGE_KEY_SYNC_USERNAME,
-    STORAGE_KEY_SYNC_PASSWORD,
     STORAGE_KEY_SYNC_LAST_SUCCESS_AT,
     STORAGE_KEY_SYNC_AUTH_VIEW,
     STORAGE_KEY_SYNC_LOGGED_IN,
@@ -862,7 +860,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('sync-server-url').value = stored[STORAGE_KEY_SYNC_SERVER_URL] || '';
   document.getElementById('sync-api-key').value = stored[STORAGE_KEY_SYNC_API_KEY] || '';
   document.getElementById('sync-username').value = stored[STORAGE_KEY_SYNC_USERNAME] || '';
-  document.getElementById('sync-password').value = stored[STORAGE_KEY_SYNC_PASSWORD] || '';
+  document.getElementById('sync-password').value = '';
   updateLastSyncLabel(Number(stored[STORAGE_KEY_SYNC_LAST_SUCCESS_AT]) || 0);
   document.getElementById('sync-auth-view').value = stored[STORAGE_KEY_SYNC_AUTH_VIEW] || 'login';
   syncLoggedIn = stored[STORAGE_KEY_SYNC_LOGGED_IN] ?? false;
@@ -901,7 +899,30 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   applyActiveProfileTheme();
   renderProfiles();
+  initSettingsTabs();
 });
+
+// ─── Settings tabs ────────────────────────────────────────────────────────────
+function initSettingsTabs() {
+  const tabs = Array.from(document.querySelectorAll('.settings-tab'));
+  if (tabs.length === 0) return;
+
+  function activate(tabName) {
+    for (const tab of tabs) {
+      const isActive = tab.dataset.settingsTab === tabName;
+      tab.setAttribute('aria-selected', String(isActive));
+      tab.classList.toggle('settings-tab--active', isActive);
+      const group = document.getElementById(`settings-group-${tab.dataset.settingsTab}`);
+      if (group) group.hidden = !isActive;
+    }
+  }
+
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => activate(tab.dataset.settingsTab));
+  });
+
+  activate(tabs[0].dataset.settingsTab);
+}
 
 // ─── Profiles list ────────────────────────────────────────────────────────────
 function renderProfiles() {
@@ -1104,14 +1125,14 @@ function renderProfiles() {
 
     const renameBtn = document.createElement('button');
     renameBtn.className = 'btn-secondary btn-sm btn-icon-compact';
-    renameBtn.textContent = '✏';
+    SyncClient.setIcon(renameBtn, 'edit');
     renameBtn.title = `Rename ${profile.name}`;
     renameBtn.setAttribute('aria-label', `Rename ${profile.name}`);
     renameBtn.addEventListener('click', () => renameProfile(profile));
 
     const deleteBtn = document.createElement('button');
     deleteBtn.className = 'btn-danger btn-sm btn-icon-compact';
-    deleteBtn.textContent = '🗑';
+    SyncClient.setIcon(deleteBtn, 'delete');
     deleteBtn.title = `Delete ${profile.name}`;
     deleteBtn.setAttribute('aria-label', `Delete ${profile.name}`);
     deleteBtn.addEventListener('click', () => deleteProfile(profile));
@@ -1356,30 +1377,47 @@ async function saveSyncSettings() {
     [STORAGE_KEY_SYNC_SERVER_URL]: normalizedUrl,
     [STORAGE_KEY_SYNC_API_KEY]: apiKey,
     [STORAGE_KEY_SYNC_USERNAME]: username,
-    [STORAGE_KEY_SYNC_PASSWORD]: password,
     [STORAGE_KEY_SYNC_AUTH_VIEW]: document.getElementById('sync-auth-view').value,
   });
 
   updateSubtitle();
 
   if (mode === 'server') {
-    debug('Testing server connection...');
-    setSyncStatus('Sync settings saved. Testing connection...', 'ok');
-    await testSyncConnection();
+    debug('Logging in...');
+    setSyncStatus('Sync settings saved. Logging in...', 'ok');
+    await loginToServer(normalizedUrl, apiKey, username, password);
     return;
   }
 
   syncLoggedIn = false;
   syncLoggedUser = '';
   debug('Cleared sync login state');
-  await chrome.storage.local.set({
-    [STORAGE_KEY_SYNC_LOGGED_IN]: false,
-    [STORAGE_KEY_SYNC_LOGGED_USER]: '',
-  });
+  await SyncClient.clearSession();
   updateLoginStateUi();
   updateSyncControlState();
   debug('Sync settings saved in local mode');
   setSyncStatus('Sync settings saved (local mode).', 'ok');
+}
+
+async function loginToServer(baseUrl, apiKey, username, password) {
+  debug('Logging in to', baseUrl);
+  setSyncStatus('Logging in...', 'ok');
+  try {
+    await SyncClient.login(baseUrl, apiKey, username, password);
+    syncLoggedIn = true;
+    syncLoggedUser = username;
+    document.getElementById('sync-password').value = '';
+    updateLoginStateUi();
+    updateSyncControlState();
+    setSyncStatus('Login successful.', 'ok');
+  } catch (err) {
+    syncLoggedIn = false;
+    syncLoggedUser = '';
+    await SyncClient.clearSession();
+    updateLoginStateUi();
+    updateSyncControlState();
+    setSyncStatus(`Login failed: ${err.message}`, 'err');
+  }
 }
 
 async function testSyncConnection() {
@@ -1413,46 +1451,7 @@ async function testSyncConnection() {
     return;
   }
 
-  setSyncStatus('Testing connection...', 'ok');
-  try {
-    debug('Sending test request...');
-    const resp = await fetch(`${baseUrl}/api/sync`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'X-Sync-User': username,
-        'X-Sync-Password': password,
-      },
-    });
-
-    if (resp.ok) {
-      syncLoggedIn = true;
-      syncLoggedUser = username;
-      await chrome.storage.local.set({
-        [STORAGE_KEY_SYNC_LOGGED_IN]: true,
-        [STORAGE_KEY_SYNC_LOGGED_USER]: username,
-      });
-      updateLoginStateUi();
-      updateSyncControlState();
-      setSyncStatus('Connection successful.', 'ok');
-      return;
-    }
-    if (resp.status === 401 || resp.status === 403) {
-      syncLoggedIn = false;
-      syncLoggedUser = '';
-      await chrome.storage.local.set({
-        [STORAGE_KEY_SYNC_LOGGED_IN]: false,
-        [STORAGE_KEY_SYNC_LOGGED_USER]: '',
-      });
-      updateLoginStateUi();
-      updateSyncControlState();
-      setSyncStatus('Connection failed: invalid credentials.', 'err');
-      return;
-    }
-    setSyncStatus(`Connection failed: HTTP ${resp.status}.`, 'err');
-  } catch (err) {
-    setSyncStatus(`Connection failed: ${err.message}`, 'err');
-  }
+  await loginToServer(baseUrl, apiKey, username, password);
 }
 
 async function registerAccount() {
@@ -1493,12 +1492,12 @@ async function registerAccount() {
 
     if (resp.status === 201) {
       document.getElementById('sync-username').value = username;
-      document.getElementById('sync-password').value = password;
       document.getElementById('register-password').value = '';
       document.getElementById('sync-auth-view').value = 'login';
       await chrome.storage.local.set({ [STORAGE_KEY_SYNC_AUTH_VIEW]: 'login' });
       updateSyncControlState();
-      setSyncStatus('Account registered. Credentials copied to sync login fields.', 'ok');
+      setSyncStatus('Account registered. Logging in...', 'ok');
+      await loginToServer(baseUrl, apiKey, username, password);
       return;
     }
 
@@ -1508,6 +1507,11 @@ async function registerAccount() {
     }
 
     if (resp.status === 401 || resp.status === 403) {
+      const body = await resp.json().catch(() => ({}));
+      if (body.code === 'REGISTRATION_DISABLED') {
+        setSyncStatus('Registration is currently disabled on this server. Ask the admin to enable it.', 'err');
+        return;
+      }
       setSyncStatus('Invalid API key.', 'err');
       return;
     }
@@ -1524,18 +1528,10 @@ async function changeSyncPassword() {
   const changeBtn = document.getElementById('btn-sync-change-password');
   const cancelBtn = document.getElementById('btn-sync-password-cancel');
 
-  const storedSyncConfig = await getSyncConfig();
-  const draftSyncConfig = getDraftSyncConfigFromInputs();
-  const syncConfig = {
-    mode: storedSyncConfig.mode || draftSyncConfig.mode,
-    serverUrl: storedSyncConfig.serverUrl || draftSyncConfig.serverUrl,
-    apiKey: storedSyncConfig.apiKey || draftSyncConfig.apiKey,
-    username: storedSyncConfig.username || draftSyncConfig.username || syncLoggedUser,
-    password: storedSyncConfig.password || draftSyncConfig.password,
-  };
+  const syncConfig = await getSyncConfig();
 
-  if (syncConfig.mode !== 'server' || !syncConfig.serverUrl || !syncConfig.apiKey || !syncConfig.username) {
-    setSyncStatus('Save sync server URL, API key, and username before changing password.', 'err');
+  if (syncConfig.mode !== 'server' || !syncConfig.serverUrl || !syncConfig.apiKey || !syncConfig.username || !syncConfig.token) {
+    setSyncStatus('Log in before changing your password.', 'err');
     return;
   }
 
@@ -1568,8 +1564,7 @@ async function changeSyncPassword() {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${syncConfig.apiKey}`,
-        'X-Sync-User': syncConfig.username,
+        ...SyncClient.authHeaders(syncConfig),
       },
       body: JSON.stringify({
         username: syncConfig.username,
@@ -1580,10 +1575,6 @@ async function changeSyncPassword() {
 
     if (!resp.ok) {
       const body = await resp.json().catch(() => ({}));
-      if (resp.status === 403 && body.error === 'Invalid user credentials') {
-        setSyncStatus('Current password is incorrect.', 'err');
-        return;
-      }
       if (resp.status === 403 && body.error === 'current password is incorrect') {
         setSyncStatus('Current password is incorrect.', 'err');
         return;
@@ -1592,14 +1583,14 @@ async function changeSyncPassword() {
       return;
     }
 
-    document.getElementById('sync-password').value = newPassword;
+    const body = await resp.json().catch(() => ({}));
+    if (body.token) {
+      await SyncClient.storeToken(body.token, body.expires_at);
+    }
+
     document.getElementById('sync-current-password').value = '';
     document.getElementById('sync-new-password').value = '';
     document.getElementById('sync-confirm-password').value = '';
-
-    await chrome.storage.local.set({
-      [STORAGE_KEY_SYNC_PASSWORD]: newPassword,
-    });
 
     setSyncStatus('Password changed successfully.', 'ok');
     setSyncPasswordChangeExpanded(false, true);
@@ -1813,10 +1804,7 @@ document.getElementById('btn-sync-logout').addEventListener('click', async () =>
   syncLoggedIn = false;
   syncLoggedUser = '';
   setSyncPasswordChangeExpanded(false, true);
-  await chrome.storage.local.set({
-    [STORAGE_KEY_SYNC_LOGGED_IN]: false,
-    [STORAGE_KEY_SYNC_LOGGED_USER]: '',
-  });
+  await SyncClient.logout();
   updateLoginStateUi();
   updateSyncControlState();
   setSyncStatus('Logged out. You can log on with another account.', 'ok');
@@ -1830,10 +1818,7 @@ document.getElementById('btn-sync-logout').addEventListener('click', async () =>
     }
     syncLoggedIn = false;
     syncLoggedUser = '';
-    await chrome.storage.local.set({
-      [STORAGE_KEY_SYNC_LOGGED_IN]: false,
-      [STORAGE_KEY_SYNC_LOGGED_USER]: '',
-    });
+    await SyncClient.clearSession();
     updateLoginStateUi();
     updateSyncControlState();
   });
@@ -1932,7 +1917,26 @@ function updateSplashControlState() {
   document.getElementById('btn-splash-clear').disabled = usingPublic;
 }
 
+function updatePortalLink() {
+  const mode = document.getElementById('sync-mode').value;
+  const rawUrl = document.getElementById('sync-server-url').value.trim();
+  const row = document.getElementById('sync-portal-row');
+  const link = document.getElementById('link-open-portal');
+  if (mode !== 'server' || !syncLoggedIn || !rawUrl) {
+    row.hidden = true;
+    return;
+  }
+  try {
+    const baseUrl = new URL(rawUrl).origin;
+    link.href = `${baseUrl}/portal/`;
+    row.hidden = false;
+  } catch {
+    row.hidden = true;
+  }
+}
+
 function updateSyncControlState() {
+  updatePortalLink();
   const mode = document.getElementById('sync-mode').value;
   const disabled = mode !== 'server';
   const serverFields = document.getElementById('sync-server-fields');
@@ -2021,7 +2025,7 @@ function updateSyncHealthPanel() {
 
   const draft = getDraftSyncConfigFromInputs();
   const mode = draft.mode || 'local';
-  const configReady = !!(draft.serverUrl && draft.apiKey && draft.username && draft.password);
+  const configReady = !!(draft.serverUrl && draft.apiKey && draft.username) && syncLoggedIn;
 
   modeEl.textContent = mode === 'server' ? 'Server sync' : 'Local only';
   connectionEl.textContent = mode === 'server'
@@ -2066,7 +2070,7 @@ async function saveState() {
   await chrome.storage.local.set({ [STORAGE_KEY_STATE]: stateSnapshot });
 
   const syncConfig = await getSyncConfig();
-  if (syncConfig.mode === 'server' && syncConfig.serverUrl && syncConfig.apiKey && syncConfig.username && syncConfig.password) {
+  if (SyncClient.hasCredentials(syncConfig)) {
     try {
       const syncedAt = Date.now();
       const settingsPayload = await buildSyncSettingsPayload();
@@ -2089,20 +2093,7 @@ function cloneStateForSync(value) {
 }
 
 async function getSyncConfig() {
-  const stored = await chromeGet([
-    STORAGE_KEY_SYNC_MODE,
-    STORAGE_KEY_SYNC_SERVER_URL,
-    STORAGE_KEY_SYNC_API_KEY,
-    STORAGE_KEY_SYNC_USERNAME,
-    STORAGE_KEY_SYNC_PASSWORD,
-  ]);
-  return {
-    mode: stored[STORAGE_KEY_SYNC_MODE] || 'local',
-    serverUrl: stored[STORAGE_KEY_SYNC_SERVER_URL] || '',
-    apiKey: stored[STORAGE_KEY_SYNC_API_KEY] || '',
-    username: stored[STORAGE_KEY_SYNC_USERNAME] || '',
-    password: stored[STORAGE_KEY_SYNC_PASSWORD] || '',
-  };
+  return SyncClient.getSyncConfig();
 }
 
 async function getLatestLocalStateForSync() {
@@ -2144,9 +2135,7 @@ async function pushStateToServer(syncConfig, localState, settingsPayload = {}) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${syncConfig.apiKey}`,
-      'X-Sync-User': syncConfig.username,
-      'X-Sync-Password': syncConfig.password,
+      ...SyncClient.authHeaders(syncConfig),
     },
     body: JSON.stringify({
       profiles: serverProfiles,
@@ -2201,11 +2190,7 @@ function buildServerProfilesPayload(localState) {
 async function fetchServerSyncBundle(syncConfig) {
   const resp = await fetch(`${syncConfig.serverUrl}/api/sync`, {
     method: 'GET',
-    headers: {
-      Authorization: `Bearer ${syncConfig.apiKey}`,
-      'X-Sync-User': syncConfig.username,
-      'X-Sync-Password': syncConfig.password,
-    },
+    headers: SyncClient.authHeaders(syncConfig),
   });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const body = await resp.json();

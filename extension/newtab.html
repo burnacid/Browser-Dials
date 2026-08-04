@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>New Tab</title>
+  <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="newtab.css" />
 </head>
 <body>
@@ -11,9 +12,9 @@
   <header id="header">
     <nav id="profile-tabs" role="tablist" aria-label="Profiles"></nav>
     <button id="btn-add-profile" title="Add profile" aria-label="Add profile">＋</button>
-    <button id="btn-edit-profile" title="Rename active profile" aria-label="Rename active profile">✏</button>
-    <button id="btn-settings"   title="Settings"    aria-label="Open settings">⚙</button>
-    <button id="btn-sync-now"   title="Sync now"    aria-label="Sync now">↻</button>
+    <button id="btn-edit-profile" title="Rename active profile" aria-label="Rename active profile"><svg class="icon"><use href="icons/ui-sprite.svg#edit"></use></svg></button>
+    <button id="btn-settings"   title="Settings"    aria-label="Open settings"><svg class="icon"><use href="icons/ui-sprite.svg#settings"></use></svg></button>
+    <button id="btn-sync-now"   title="Sync now"    aria-label="Sync now"><svg class="icon"><use href="icons/ui-sprite.svg#sync"></use></svg></button>
     <div id="sync-status" aria-live="polite"></div>
   </header>
 
@@ -138,9 +139,10 @@
     </div>
   </div>
 
-  <button id="btn-splash-refresh-tab" class="splash-refresh-tab hidden" type="button" title="Refresh public background" aria-label="Refresh public background">↻</button>
+  <button id="btn-splash-refresh-tab" class="splash-refresh-tab hidden" type="button" title="Refresh public background" aria-label="Refresh public background"><svg class="icon"><use href="icons/ui-sprite.svg#sync"></use></svg></button>
 
 
+  <script src="sync-client.js"></script>
   <script src="newtab.js"></script>
 </body>
 </html>

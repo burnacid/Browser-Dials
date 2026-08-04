@@ -1,22 +1,8 @@
+/* Shared neutrals/semantic colors come from tokens.css; popup has no
+   backdrop-filter, so it wants an opaque surface rather than the
+   translucent --surface used on the glassy pages. */
 :root {
-  --bg: #eef2ff;
-  --surface: #ffffff;
-  --border: #c7d2fe;
-  --text: #111827;
-  --text-muted: #64748b;
-  --accent: #0f766e;
-  --accent-dark: #115e59;
-  --danger: #dc2626;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0b1020;
-    --surface: #151a2f;
-    --border: #334155;
-    --text: #f9fafb;
-    --text-muted: #9ca3af;
-  }
+  --surface: var(--surface-solid);
 }
 
 * {
@@ -26,7 +12,7 @@
 body {
   margin: 0;
   width: 360px;
-  font-family: "Segoe UI Variable", "Aptos", "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
   background: var(--bg);
   color: var(--text);
 }
@@ -134,7 +120,7 @@ button {
 }
 
 #status.ok {
-  color: #16a34a;
+  color: var(--success);
 }
 
 #status.err {
@@ -149,7 +135,7 @@ button {
 }
 
 .field-hint.ok {
-  color: #16a34a;
+  color: var(--success);
 }
 
 .field-hint.err {
