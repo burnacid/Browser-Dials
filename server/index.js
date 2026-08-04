@@ -39,19 +39,33 @@ function logHttp(event, payload) {
 // ─── CORS ─────────────────────────────────────────────────────────────────────
 // Allow requests from Chrome/Brave extension pages and localhost dev tools.
 const allowedOrigins = /^chrome-extension:\/\/|^https?:\/\/localhost|^https?:\/\/127\.0\.0\.1/;
+// Extra origins an operator can allow via env (comma-separated), e.g. a
+// separate frontend domain that isn't the server's own origin.
+const extraAllowedOrigins = (process.env.EXTRA_ALLOWED_ORIGINS || '')
+  .split(',')
+  .map(o => o.trim())
+  .filter(Boolean);
 
-app.use(cors({
-  origin: (origin, callback) => {
-    // Allow requests with no origin (e.g. curl, Postman) in development.
-    if (!origin || allowedOrigins.test(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error('CORS: origin not allowed'));
-    }
-  },
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'X-Sync-Token'],
-}));
+app.use((req, res, next) => {
+  // The account portal is served by this same process, so its own fetch()
+  // calls back to /api/* are same-origin — always allow that regardless of
+  // what host/IP/domain the server happens to be reachable at, instead of
+  // only recognizing localhost/127.0.0.1.
+  const selfOrigin = `${req.protocol}://${req.get('host')}`;
+
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests with no origin (e.g. curl, Postman) in development.
+      if (!origin || allowedOrigins.test(origin) || origin === selfOrigin || extraAllowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error('CORS: origin not allowed'));
+      }
+    },
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'X-Sync-Token'],
+  })(req, res, next);
+});
 
 // ─── Body parsing ─────────────────────────────────────────────────────────────
 app.use(express.json({ limit: '15mb' }));

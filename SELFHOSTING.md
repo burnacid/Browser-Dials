@@ -142,6 +142,7 @@ All variables live in `.env` at the repo root (Docker) or `server/.env` (manual 
 | `SYNC_DEFAULT_USERNAME` / `SYNC_DEFAULT_PASSWORD` | *(optional)* | Seeds a bootstrap account on first boot and promotes it to admin — the easiest way to get your first login without touching the CLI |
 | `PUBLIC_URL` | *(derived from the incoming request)* | Base URL used to build links in password-reset emails. Set this explicitly in production, especially behind a reverse proxy, or reset links can end up pointing at an internal hostname |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` / `SMTP_SECURE` | *(optional)* | Outgoing mail for password-reset emails. If `SMTP_HOST`/`SMTP_FROM` are left blank, reset emails aren't sent — the server logs the reset URL instead, so self-service reset still "works" via the server logs |
+| `EXTRA_ALLOWED_ORIGINS` | *(none)* | Comma-separated list of extra origins allowed to call the API. The extension (`chrome-extension://...`), `localhost`/`127.0.0.1`, and the server's own origin (so the portal always works, regardless of what host/IP/domain it's reachable at) are already allowed — only set this if you're calling the API from a separate frontend domain |
 
 There is no `API_KEY` anymore — see [Upgrading from an older version](#upgrading-from-an-older-version) if you're coming from a deployment that had one.
 
@@ -232,6 +233,8 @@ docker-compose build --no-cache && docker-compose up -d          # rebuild after
 **Registration/login fails with "Registration is currently disabled"** — an admin turned it off (or it's the default-on state on a brand-new server that somehow got flipped). Log in as an admin and re-enable it from the portal's Admin tab, or via the CLI curl example under [Authentication model](#authentication-model).
 
 **Forgot-password emails never arrive** — check `SMTP_*` are all set correctly, and check the server logs; if `SMTP_HOST`/`SMTP_FROM` are unset, this is expected — the reset URL is logged instead of emailed.
+
+**Server logs `Unhandled error: CORS: origin not allowed` and the portal can't log in / sync fails with no request even hitting your routes** — the request's `Origin` header didn't match the allowlist. This should no longer happen for the portal itself (its own origin is always allowed, regardless of what host/IP/domain the server is reachable at), but if you're calling the API from a separate frontend domain, add it to `EXTRA_ALLOWED_ORIGINS`. If you still see this after upgrading, restart the server — the fix requires the latest code.
 
 **SSL certificate issues (production)** — confirm `./certs/fullchain.pem` and `./certs/privkey.pem` exist and are readable, and check expiry: `openssl x509 -in certs/fullchain.pem -text -noout | grep -A2 Validity`.
 
