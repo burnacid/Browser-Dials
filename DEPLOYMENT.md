@@ -164,6 +164,8 @@ To use SQLite instead (single-file database, no separate container):
 
 ## Configuration
 
+> **Upgrading from an older version?** The shared `API_KEY` config value and the `Authorization: Bearer` header are gone — auth is now purely session-token-based (log in, then the extension/portal use the returned token). You can remove `API_KEY` from your `.env`, and optionally clean up the now-unused `api_keys` table with `DROP TABLE api_keys;` (not done automatically, since dropping tables on boot is unsafe).
+
 ### Essential Environment Variables (.env)
 
 ```env
@@ -172,26 +174,22 @@ DB_USER=browser_dials
 DB_PASS=your-secure-password
 DB_ROOT_PASS=your-root-password
 
-# API Security
-API_KEY=generate-with-openssl-rand-base64-32
-
 # Server Port
 SERVER_PORT=3737
 
 # Node Environment
 NODE_ENV=production
-```
 
-### Generate Secure API Key
+# Public base URL for links in emails (password reset)
+PUBLIC_URL=https://dials.example.com
 
-**Windows (PowerShell)**:
-```powershell
-[convert]::ToBase64String((1..32 | % {[byte](Get-Random -Max 256)})) | Out-String
-```
-
-**Linux/macOS**:
-```bash
-openssl rand -base64 32
+# SMTP for password-reset emails (optional — logs the reset URL if unset)
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM=
+SMTP_SECURE=false
 ```
 
 ## Accessing Services
@@ -199,7 +197,7 @@ openssl rand -base64 32
 ### Server API
 ```bash
 curl http://localhost:3737/api/sync
-# Returns: {"message":"Unauthorized"} (expected without API key)
+# Returns: {"error":"Missing session token"} (expected without logging in first)
 ```
 
 ### Database Console
@@ -290,7 +288,7 @@ Once the server is running:
 2. Find the Sync section
 3. Enter:
    - **Server URL**: `http://localhost:3737` (or your server's IP/domain)
-   - **API Key**: (from your `.env` file's `API_KEY` value)
+   - **Username** / **Password**: log in or create an account
 4. Click Save
 5. Dials should now sync to the server
 

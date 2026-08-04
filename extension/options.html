@@ -71,11 +71,6 @@
           <input id="sync-server-url" type="url" placeholder="http://localhost:3737" maxlength="500" />
         </div>
 
-        <div class="field" id="sync-api-key-row">
-          <label for="sync-api-key">API key</label>
-          <input id="sync-api-key" type="password" placeholder="Paste API key" maxlength="500" />
-        </div>
-
         <div class="field" id="sync-auth-view-row">
           <label for="sync-auth-view">Account action</label>
           <select id="sync-auth-view">
@@ -124,12 +119,20 @@
             <button id="btn-sync-save" class="btn-secondary">Save Sync Settings</button>
             <button id="btn-sync-test" class="btn-secondary">Test Connection</button>
           </div>
+          <p class="section-hint" hidden>
+            <a id="link-forgot-password" href="#" target="_blank" rel="noopener noreferrer">Forgot your password? Manage it from the account portal &rarr;</a>
+          </p>
         </div>
 
         <div id="sync-register-section">
           <div class="field">
             <label for="register-username">Register new account</label>
             <input id="register-username" type="text" placeholder="new username" maxlength="100" />
+          </div>
+
+          <div class="field">
+            <label for="register-email">Email</label>
+            <input id="register-email" type="email" placeholder="you@example.com" maxlength="255" />
           </div>
 
           <div class="field">

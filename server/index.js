@@ -9,7 +9,7 @@ const { v4: uuidv4 } = require('uuid');
 const db         = require('./db');
 const { hashPassword } = require('./security');
 const requireAuth = require('./middleware/auth');
-const { requireAdmin } = require('./middleware/auth');
+const { requireAdmin } = requireAuth;
 const authRouter = require('./routes/auth');
 const profilesRouter = require('./routes/profiles');
 const dialsRouter    = require('./routes/dials');
@@ -22,7 +22,7 @@ const PORT = parseInt(process.env.PORT || '3737', 10);
 function sanitizeBody(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return body;
   const clone = { ...body };
-  const sensitiveKeys = ['password', 'current_password', 'new_password', 'confirm_password', 'sync_password', 'api_key', 'token'];
+  const sensitiveKeys = ['password', 'current_password', 'new_password', 'confirm_password', 'token'];
   for (const key of sensitiveKeys) {
     if (key in clone) {
       clone[key] = maskSecret(clone[key]);
@@ -50,7 +50,7 @@ app.use(cors({
     }
   },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Sync-Token'],
+  allowedHeaders: ['Content-Type', 'X-Sync-Token'],
 }));
 
 // ─── Body parsing ─────────────────────────────────────────────────────────────
@@ -59,10 +59,6 @@ app.use(express.json({ limit: '15mb' }));
 // ─── Request logging ──────────────────────────────────────────────────────────
 app.use((req, res, next) => {
   const startedAt = Date.now();
-  const authHeader = String(req.headers.authorization || '');
-  const maskedAuth = authHeader.startsWith('Bearer ')
-    ? `Bearer ${maskSecret(authHeader.slice(7).trim())}`
-    : authHeader;
   const maskedSyncToken = req.headers['x-sync-token']
     ? maskSecret(req.headers['x-sync-token'])
     : '';
@@ -70,7 +66,6 @@ app.use((req, res, next) => {
   logHttp('incoming', {
     method: req.method,
     path: req.originalUrl,
-    auth: maskedAuth,
     syncToken: maskedSyncToken,
     body: sanitizeBody(req.body),
   });
@@ -409,42 +404,20 @@ app.use((err, req, res, next) => {
 });
 
 // ─── Startup ──────────────────────────────────────────────────────────────────
-async function seedInitialApiKey() {
-  const key = process.env.API_KEY;
-  if (!key) return;
-  try {
-    await db.execute(
-      `INSERT IGNORE INTO api_keys (id, key_value, label) VALUES (?, ?, ?)`,
-      [uuidv4(), key, 'default']
-    );
-  } catch (err) {
-    console.warn('Could not seed API key:', err.message);
-  }
-}
-
 async function ensureSchema() {
-  await db.execute(
-    `CREATE TABLE IF NOT EXISTS api_keys (
-      id VARCHAR(36) NOT NULL,
-      key_value VARCHAR(128) NOT NULL,
-      label VARCHAR(100) NOT NULL DEFAULT '',
-      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      PRIMARY KEY (id),
-      UNIQUE KEY uq_key_value (key_value)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
-  );
-
   await db.execute(
     `CREATE TABLE IF NOT EXISTS users (
       id VARCHAR(36) NOT NULL,
       username VARCHAR(100) NOT NULL,
+      email VARCHAR(255) NULL,
       password_hash VARCHAR(255) NOT NULL,
       is_active TINYINT(1) NOT NULL DEFAULT 1,
       is_admin TINYINT(1) NOT NULL DEFAULT 0,
       settings_json LONGTEXT NULL,
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
-      UNIQUE KEY uq_users_username (username)
+      UNIQUE KEY uq_users_username (username),
+      UNIQUE KEY uq_users_email (email)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
   );
 
@@ -542,6 +515,48 @@ async function ensureSchema() {
   );
   if (userIsAdminColumns.length === 0) {
     await db.execute('ALTER TABLE users ADD COLUMN is_admin TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active');
+  }
+
+  const [userEmailColumns] = await db.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'email'`
+  );
+  if (userEmailColumns.length === 0) {
+    await db.execute('ALTER TABLE users ADD COLUMN email VARCHAR(255) NULL AFTER username');
+    await db.execute('ALTER TABLE users ADD UNIQUE KEY uq_users_email (email)');
+  }
+
+  await db.execute(
+    `CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id VARCHAR(36) NOT NULL,
+      user_id VARCHAR(36) NOT NULL,
+      token_hash CHAR(64) NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      expires_at DATETIME NOT NULL,
+      used_at DATETIME NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_reset_token_hash (token_hash),
+      KEY idx_reset_user_id (user_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+  );
+
+  const [resetFkRows] = await db.execute(
+    `SELECT CONSTRAINT_NAME
+     FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS
+     WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'password_reset_tokens' AND CONSTRAINT_NAME = 'fk_reset_user'`
+  );
+  if (resetFkRows.length === 0) {
+    try {
+      await db.execute(
+        `ALTER TABLE password_reset_tokens
+         ADD CONSTRAINT fk_reset_user
+         FOREIGN KEY (user_id) REFERENCES users(id)
+         ON DELETE CASCADE ON UPDATE CASCADE`
+      );
+    } catch (err) {
+      console.warn('Could not add fk_reset_user yet:', err.message);
+    }
   }
 
   const [profileIndexRows] = await db.execute(
@@ -678,7 +693,6 @@ function validateRuntimeConfig() {
 async function startServer() {
   validateRuntimeConfig();
   await ensureSchema();
-  await seedInitialApiKey();
   await seedInitialUser();
   await backfillLegacyProfilesToDefaultUser();
 

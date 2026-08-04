@@ -29,17 +29,6 @@ cp .env.docker .env
 ```env
 DB_PASS=your-secure-password
 DB_ROOT_PASS=your-root-password
-API_KEY=your-generated-secret
-```
-
-Generate a secure API key:
-
-```bash
-# Windows (PowerShell)
-$env:TEMP | % {powershell -Command "[convert]::ToBase64String((1..32 | % {[byte](Get-Random -Max 256)})) | Out-String"}
-
-# Linux/Mac
-openssl rand -base64 32
 ```
 
 ### 3. Start Services
@@ -235,7 +224,7 @@ The schema file is auto-imported from `server/schema.sql`. Check:
 1. Get the API key from `.env`
 2. Open the extension settings
 3. Set the sync server to: `http://localhost:3737`
-4. Enter the API key from `.env` (`API_KEY` value)
+4. Log in or create an account
 5. Save settings
 
 ## Production Deployment

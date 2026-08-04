@@ -62,6 +62,7 @@ let currentUser = null; // { username, isAdmin }
 function showAuthView(message) {
   document.getElementById('main-nav').hidden = true;
   document.getElementById('view-auth').hidden = false;
+  document.getElementById('view-forgot').hidden = true;
   for (const name of VIEWS) {
     document.getElementById(`view-${name}`).hidden = true;
   }
@@ -70,8 +71,19 @@ function showAuthView(message) {
   if (message) setAuthStatus(message, 'err');
 }
 
+function showForgotView() {
+  document.getElementById('main-nav').hidden = true;
+  document.getElementById('view-auth').hidden = true;
+  document.getElementById('view-forgot').hidden = false;
+  for (const name of VIEWS) {
+    document.getElementById(`view-${name}`).hidden = true;
+  }
+  document.getElementById('forgot-status').textContent = '';
+}
+
 function showAppView(tabName) {
   document.getElementById('view-auth').hidden = true;
+  document.getElementById('view-forgot').hidden = true;
   document.getElementById('main-nav').hidden = false;
   document.getElementById('nav-tab-admin').hidden = !currentUser?.isAdmin;
 
@@ -138,8 +150,10 @@ function setAuthMode(mode) {
   const submitBtn = document.getElementById('btn-auth-submit');
   document.getElementById('auth-heading').textContent = mode === 'register' ? 'Create account' : 'Log in';
   submitBtn.textContent = mode === 'register' ? 'Create account' : 'Log in';
+  document.getElementById('auth-email-field').hidden = mode !== 'register';
   document.getElementById('auth-register-hint').hidden = !registrationOpen || mode !== 'login';
   document.getElementById('auth-back-to-login-hint').hidden = mode !== 'register';
+  document.getElementById('auth-forgot-hint').hidden = mode !== 'login';
   setAuthStatus('', 'ok');
 }
 
@@ -156,17 +170,28 @@ async function doLogin(username, password) {
   storeAuth({ token: body.token, username: body.username });
 }
 
-async function doRegister(username, password) {
+async function doRegister(username, email, password) {
   const resp = await fetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, email, password }),
   });
   const body = await parseJsonSafely(resp);
   if (!resp.ok) {
     throw new Error(body.error || `HTTP ${resp.status}`);
   }
   await doLogin(username, password);
+}
+
+async function doForgotPassword(email) {
+  const resp = await fetch('/api/auth/forgot-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  await parseJsonSafely(resp);
+  // Always succeeds from the caller's perspective — the endpoint never
+  // reveals whether the email matched an account.
 }
 
 async function doLogout() {
@@ -191,13 +216,20 @@ function initAuthForm() {
     e.preventDefault();
     setAuthMode('login');
   });
+  document.getElementById('link-forgot-password').addEventListener('click', (e) => {
+    e.preventDefault();
+    showForgotView();
+  });
 
   submitBtn.addEventListener('click', async () => {
     const username = document.getElementById('auth-username').value.trim();
+    const email = document.getElementById('auth-email').value.trim();
     const password = document.getElementById('auth-password').value;
 
-    if (!username || !password) {
-      setAuthStatus('Username and password are both required.', 'err');
+    if (!username || !password || (authMode === 'register' && !email)) {
+      setAuthStatus(authMode === 'register'
+        ? 'Username, email, and password are all required.'
+        : 'Username and password are both required.', 'err');
       return;
     }
 
@@ -205,7 +237,7 @@ function initAuthForm() {
     setAuthStatus(authMode === 'register' ? 'Creating account...' : 'Logging in...', 'ok');
     try {
       if (authMode === 'register') {
-        await doRegister(username, password);
+        await doRegister(username, email, password);
       } else {
         await doLogin(username, password);
       }
@@ -215,6 +247,39 @@ function initAuthForm() {
       showAppView('dashboard');
     } catch (err) {
       setAuthStatus(err.message, 'err');
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+}
+
+function initForgotForm() {
+  document.getElementById('link-forgot-back-to-login').addEventListener('click', (e) => {
+    e.preventDefault();
+    showAuthView();
+  });
+
+  document.getElementById('btn-forgot-submit').addEventListener('click', async () => {
+    const statusEl = document.getElementById('forgot-status');
+    const submitBtn = document.getElementById('btn-forgot-submit');
+    const email = document.getElementById('forgot-email').value.trim();
+
+    if (!email) {
+      statusEl.textContent = 'Enter your account email.';
+      statusEl.className = 'status--err';
+      return;
+    }
+
+    submitBtn.disabled = true;
+    statusEl.textContent = 'Sending...';
+    statusEl.className = '';
+    try {
+      await doForgotPassword(email);
+      statusEl.textContent = 'If that email is registered, a reset link was sent.';
+      statusEl.className = 'status--ok';
+    } catch (err) {
+      statusEl.textContent = err.message;
+      statusEl.className = 'status--err';
     } finally {
       submitBtn.disabled = false;
     }
@@ -264,6 +329,7 @@ async function loadAccount() {
     summary.appendChild(statTile('Username', me.username));
     summary.appendChild(statTile('Role', me.isAdmin ? 'Admin' : 'User'));
     summary.appendChild(statTile('Account created', new Date(me.createdAt).toLocaleDateString()));
+    document.getElementById('account-email').value = me.email || '';
   }
 
   await loadSessions();
@@ -303,6 +369,33 @@ async function loadSessions() {
 }
 
 function initAccountActions() {
+  document.getElementById('btn-update-email').addEventListener('click', async () => {
+    const statusEl = document.getElementById('account-email-status');
+    const email = document.getElementById('account-email').value.trim();
+
+    if (!email) {
+      statusEl.textContent = 'Enter an email address.';
+      statusEl.className = 'status--err';
+      return;
+    }
+
+    statusEl.textContent = 'Saving...';
+    statusEl.className = '';
+    const resp = await portalFetch('/api/auth/me', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    const body = await parseJsonSafely(resp);
+    if (!resp.ok) {
+      statusEl.textContent = body.error || `Failed (HTTP ${resp.status}).`;
+      statusEl.className = 'status--err';
+      return;
+    }
+    statusEl.textContent = 'Email updated.';
+    statusEl.className = 'status--ok';
+  });
+
   document.getElementById('btn-change-password').addEventListener('click', async () => {
     const statusEl = document.getElementById('account-password-status');
     const current = document.getElementById('account-current-password').value;
@@ -445,16 +538,6 @@ async function loadAdmin() {
     statsGrid.appendChild(statTile('Dials', stats.dialCount));
   }
 
-  const apiKeyGrid = document.getElementById('admin-api-key');
-  apiKeyGrid.innerHTML = '';
-  const keyResp = await portalFetch('/api/admin/api-key');
-  if (keyResp.ok) {
-    const key = await keyResp.json();
-    apiKeyGrid.appendChild(statTile('Label', key.label || '—'));
-    apiKeyGrid.appendChild(statTile('Key', key.masked || '—'));
-    apiKeyGrid.appendChild(statTile('Created', key.createdAt ? new Date(key.createdAt).toLocaleDateString() : '—'));
-  }
-
   await loadAdminRegistrationToggle();
   await loadAdminUsers();
 }
@@ -502,6 +585,7 @@ async function loadAdminUsers() {
 
     tr.innerHTML = `
       <td>${escapeHtml(user.username)}</td>
+      <td>${escapeHtml(user.email || '—')}</td>
       <td>${statusBadge}</td>
       <td>${roleBadge}</td>
       <td>${user.profileCount}</td>
@@ -571,6 +655,7 @@ function escapeHtml(text) {
 document.addEventListener('DOMContentLoaded', () => {
   initNav();
   initAuthForm();
+  initForgotForm();
   initAccountActions();
   tryResumeSession();
 });

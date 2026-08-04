@@ -184,6 +184,13 @@ input, select {
 }
 input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 
+a {
+  color: var(--accent-dark);
+  text-decoration: none;
+}
+a:hover { text-decoration: underline; }
+a:visited { color: var(--accent-dark); }
+
 .field-row {
   display: flex;
   align-items: center;
@@ -296,5 +303,3 @@ button {
   border-left: 2px solid var(--border);
   color: var(--text-muted);
 }
-.data-tree__dial a { color: var(--accent-dark); text-decoration: none; }
-.data-tree__dial a:hover { text-decoration: underline; }

@@ -33,6 +33,11 @@
         <input id="auth-username" type="text" placeholder="e.g. alice" maxlength="100" autocomplete="username" />
       </div>
 
+      <div class="field" id="auth-email-field" hidden>
+        <label for="auth-email">Email</label>
+        <input id="auth-email" type="email" placeholder="you@example.com" maxlength="255" autocomplete="email" />
+      </div>
+
       <div class="field">
         <label for="auth-password">Password</label>
         <input id="auth-password" type="password" placeholder="Password" maxlength="200" autocomplete="current-password" />
@@ -49,6 +54,29 @@
       <p id="auth-back-to-login-hint" class="section-hint" hidden>
         <a href="#" id="link-back-to-login">&larr; Back to log in</a>
       </p>
+      <p id="auth-forgot-hint" class="section-hint">
+        <a href="#" id="link-forgot-password">Forgot your password?</a>
+      </p>
+    </section>
+
+    <!-- ── Forgot password ──────────────────────────────────────────────── -->
+    <section id="view-forgot" class="card card--auth" hidden>
+      <h2>Reset your password</h2>
+      <p class="section-hint">Enter your account email and we'll send a reset link if it matches an account.</p>
+
+      <div class="field">
+        <label for="forgot-email">Email</label>
+        <input id="forgot-email" type="email" placeholder="you@example.com" maxlength="255" autocomplete="email" />
+      </div>
+
+      <div class="field-row">
+        <button id="btn-forgot-submit" class="btn-primary" type="button">Send reset link</button>
+        <span id="forgot-status" aria-live="polite"></span>
+      </div>
+
+      <p class="section-hint">
+        <a href="#" id="link-forgot-back-to-login">&larr; Back to log in</a>
+      </p>
     </section>
 
     <!-- ── Dashboard ────────────────────────────────────────────────────── -->
@@ -61,6 +89,16 @@
     <section id="view-account" class="card view" hidden>
       <h2>Account</h2>
       <div id="account-summary" class="stat-grid"></div>
+
+      <h3>Email</h3>
+      <div class="field">
+        <label for="account-email">Email</label>
+        <input id="account-email" type="email" placeholder="you@example.com" maxlength="255" autocomplete="email" />
+      </div>
+      <div class="field-row">
+        <button id="btn-update-email" class="btn-secondary" type="button">Save Email</button>
+        <span id="account-email-status" aria-live="polite"></span>
+      </div>
 
       <h3>Change password</h3>
       <div class="field">
@@ -113,9 +151,6 @@
 
       <div id="admin-stats" class="stat-grid"></div>
 
-      <h3>Server API key</h3>
-      <div id="admin-api-key" class="stat-grid"></div>
-
       <h3>Registrations</h3>
       <label class="toggle-row">
         <input id="admin-toggle-registration" type="checkbox" />
@@ -128,6 +163,7 @@
         <thead>
           <tr>
             <th>Username</th>
+            <th>Email</th>
             <th>Status</th>
             <th>Role</th>
             <th>Profiles</th>

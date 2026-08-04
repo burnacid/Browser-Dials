@@ -15,13 +15,48 @@ const { ensureJsonObjectBody, validateWith } = require('../middleware/validate')
 const { sendError } = require('../lib/http');
 const requireAuth = require('../middleware/auth');
 const { getRegistrationEnabled } = require('../lib/settings');
+const { createResetToken, verifyAndConsumeResetToken } = require('../lib/passwordReset');
+const { sendPasswordResetEmail } = require('../lib/mailer');
 
 const router = express.Router();
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function validateDeleteAccountPayload(req) {
   const currentPassword = String(req.body?.current_password || '');
   if (!currentPassword) {
     return 'current_password is required';
+  }
+  return null;
+}
+
+function validateUpdateEmailPayload(req) {
+  const email = String(req.body?.email || '').trim();
+  if (!email) {
+    return 'email is required';
+  }
+  if (email.length > 255 || !EMAIL_PATTERN.test(email)) {
+    return 'email must be a valid email address';
+  }
+  return null;
+}
+
+function validateForgotPasswordPayload(req) {
+  const email = String(req.body?.email || '').trim();
+  if (!email || !EMAIL_PATTERN.test(email)) {
+    return 'a valid email is required';
+  }
+  return null;
+}
+
+function validateResetPasswordPayload(req) {
+  const token = String(req.body?.token || '').trim();
+  const newPassword = String(req.body?.new_password || '');
+  if (!token) {
+    return 'token is required';
+  }
+  if (newPassword.length < 8 || newPassword.length > 200) {
+    return 'new_password must be 8-200 characters';
   }
   return null;
 }
@@ -37,16 +72,20 @@ function validateLoginPayload(req) {
 
 function validateRegisterPayload(req) {
   const username = String(req.body?.username || '').trim();
+  const email = String(req.body?.email || '').trim();
   const password = String(req.body?.password || '');
 
-  if (!username || !password) {
-    return 'username and password are required';
+  if (!username || !email || !password) {
+    return 'username, email, and password are required';
   }
   if (username.length < 3 || username.length > 100) {
     return 'username must be 3-100 characters';
   }
   if (!/^[a-zA-Z0-9._-]+$/.test(username)) {
     return 'username contains invalid characters';
+  }
+  if (email.length > 255 || !EMAIL_PATTERN.test(email)) {
+    return 'email must be a valid email address';
   }
   if (password.length < 8 || password.length > 200) {
     return 'password must be 8-200 characters';
@@ -116,8 +155,52 @@ router.get('/registration-status', async (req, res) => {
   }
 });
 
+router.post('/forgot-password', ensureJsonObjectBody, validateWith(validateForgotPasswordPayload), async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+
+  try {
+    const [rows] = await db.execute(
+      'SELECT id, is_active FROM users WHERE email = ? LIMIT 1',
+      [email]
+    );
+    if (rows.length > 0 && rows[0].is_active) {
+      const { token } = await createResetToken(rows[0].id);
+      const baseUrl = (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+      const resetUrl = `${baseUrl}/portal/reset-password.html?token=${token}`;
+      sendPasswordResetEmail(email, resetUrl).catch(err => {
+        console.error('Failed to send password reset email:', err.message);
+      });
+    }
+    // Always respond ok — never reveal whether the email matched an account.
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('Forgot password error:', err.message);
+    return sendError(res, 500, 'FORGOT_PASSWORD_FAILED', 'could not process request');
+  }
+});
+
+router.post('/reset-password', ensureJsonObjectBody, validateWith(validateResetPasswordPayload), async (req, res) => {
+  const token = String(req.body?.token || '').trim();
+  const newPassword = String(req.body?.new_password || '');
+
+  try {
+    const userId = await verifyAndConsumeResetToken(token);
+    if (!userId) {
+      return sendError(res, 400, 'INVALID_RESET_TOKEN', 'Reset link is invalid or expired');
+    }
+
+    await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [hashPassword(newPassword), userId]);
+    await revokeAllSessionsForUser(userId);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('Reset password error:', err.message);
+    return sendError(res, 500, 'RESET_PASSWORD_FAILED', 'could not reset password');
+  }
+});
+
 router.post('/register', ensureJsonObjectBody, validateWith(validateRegisterPayload), async (req, res) => {
   const username = String(req.body?.username || '').trim();
+  const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
 
   try {
@@ -125,14 +208,19 @@ router.post('/register', ensureJsonObjectBody, validateWith(validateRegisterPayl
       return sendError(res, 403, 'REGISTRATION_DISABLED', 'Registration is currently disabled');
     }
 
-    const [existing] = await db.execute('SELECT id FROM users WHERE username = ? LIMIT 1', [username]);
-    if (existing.length > 0) {
+    const [existingUsername] = await db.execute('SELECT id FROM users WHERE username = ? LIMIT 1', [username]);
+    if (existingUsername.length > 0) {
       return sendError(res, 409, 'USERNAME_EXISTS', 'username already exists');
     }
 
+    const [existingEmail] = await db.execute('SELECT id FROM users WHERE email = ? LIMIT 1', [email]);
+    if (existingEmail.length > 0) {
+      return sendError(res, 409, 'EMAIL_EXISTS', 'email already registered');
+    }
+
     await db.execute(
-      'INSERT INTO users (id, username, password_hash, is_active) VALUES (?, ?, ?, 1)',
-      [uuidv4(), username, hashPassword(password)]
+      'INSERT INTO users (id, username, email, password_hash, is_active) VALUES (?, ?, ?, ?, 1)',
+      [uuidv4(), username, email, hashPassword(password)]
     );
 
     return res.status(201).json({ ok: true, username });
@@ -179,7 +267,7 @@ router.post('/change-password', requireAuth, ensureJsonObjectBody, validateWith(
 router.get('/me', requireAuth, async (req, res) => {
   try {
     const [rows] = await db.execute(
-      'SELECT username, is_admin, created_at FROM users WHERE id = ? LIMIT 1',
+      'SELECT username, email, is_admin, created_at FROM users WHERE id = ? LIMIT 1',
       [req.auth.userId]
     );
     if (rows.length === 0) {
@@ -188,12 +276,33 @@ router.get('/me', requireAuth, async (req, res) => {
     const user = rows[0];
     return res.json({
       username: user.username,
+      email: user.email || '',
       isAdmin: !!user.is_admin,
       createdAt: user.created_at,
     });
   } catch (err) {
     console.error('Get me error:', err.message);
     return sendError(res, 500, 'GET_ME_FAILED', 'could not load account');
+  }
+});
+
+router.patch('/me', requireAuth, ensureJsonObjectBody, validateWith(validateUpdateEmailPayload), async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+
+  try {
+    const [existingEmail] = await db.execute(
+      'SELECT id FROM users WHERE email = ? AND id != ? LIMIT 1',
+      [email, req.auth.userId]
+    );
+    if (existingEmail.length > 0) {
+      return sendError(res, 409, 'EMAIL_EXISTS', 'email already registered');
+    }
+
+    await db.execute('UPDATE users SET email = ? WHERE id = ?', [email, req.auth.userId]);
+    return res.json({ ok: true, email });
+  } catch (err) {
+    console.error('Update email error:', err.message);
+    return sendError(res, 500, 'UPDATE_EMAIL_FAILED', 'could not update email');
   }
 });
 

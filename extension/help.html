@@ -62,7 +62,7 @@
         <h3>Simple Docker setup</h3>
         <pre><code>cp examples/docker-compose.simple.yml docker-compose.yml
 cp examples/.env.simple .env
-# Edit .env and set strong passwords + API_KEY
+# Edit .env and set strong passwords
 docker-compose up -d
 docker-compose exec server node scripts/create-user.js admin your-password</code></pre>
 
@@ -74,7 +74,7 @@ docker-compose up -d</code></pre>
         <h3>Verify server is running</h3>
         <pre><code>docker-compose ps
 curl http://localhost:3737/api/sync</code></pre>
-        <p>The curl call should return Unauthorized when no auth headers are passed. That means the server is up.</p>
+        <p>The curl call should return a "missing session token" error when no auth headers are passed. That means the server is up.</p>
       </section>
 
       <section id="connect-sync" class="card">
@@ -83,8 +83,7 @@ curl http://localhost:3737/api/sync</code></pre>
           <li>Open Settings in Browser Dials.</li>
           <li>Set <strong>Mode</strong> to <strong>Sync to server</strong>.</li>
           <li>Server URL: <code>http://localhost:3737</code> (or your deployed server URL).</li>
-          <li>Paste the same API key you set in your server <code>.env</code>.</li>
-          <li>Enter your sync username and password.</li>
+          <li>Enter your sync username and password (or register a new account, if registrations are open).</li>
           <li>Click <strong>Save Sync Settings</strong>, then <strong>Test Connection</strong>.</li>
           <li>Use <strong>Force Sync Now</strong> when you want to manually pull/push immediately.</li>
         </ol>
@@ -160,7 +159,7 @@ curl http://localhost:3737/api/sync</code></pre>
 
         <h3>Sync test fails</h3>
         <ul>
-          <li>Confirm server URL, API key, username, and password are correct.</li>
+          <li>Confirm server URL, username, and password are correct.</li>
           <li>Check server logs: <code>docker-compose logs -f server</code>.</li>
           <li>Check service status: <code>docker-compose ps</code>.</li>
         </ul>

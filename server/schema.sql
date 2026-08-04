@@ -3,27 +3,19 @@
 
 SET FOREIGN_KEY_CHECKS = 0;
 
--- ─── API keys ─────────────────────────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS `api_keys` (
-  `id`         VARCHAR(36)  NOT NULL,
-  `key_value`  VARCHAR(128) NOT NULL,
-  `label`      VARCHAR(100) NOT NULL DEFAULT '',
-  `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_key_value` (`key_value`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 -- ─── Users ───────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS `users` (
   `id`            VARCHAR(36)  NOT NULL,
   `username`      VARCHAR(100) NOT NULL,
+  `email`         VARCHAR(255) NULL,
   `password_hash` VARCHAR(255) NOT NULL,
   `is_active`     TINYINT(1)   NOT NULL DEFAULT 1,
   `is_admin`      TINYINT(1)   NOT NULL DEFAULT 0,
   `settings_json` LONGTEXT     NULL,
   `created_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_users_username` (`username`)
+  UNIQUE KEY `uq_users_username` (`username`),
+  UNIQUE KEY `uq_users_email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ─── Profiles ─────────────────────────────────────────────────────────────────
@@ -63,6 +55,22 @@ CREATE TABLE IF NOT EXISTS `sessions` (
   UNIQUE KEY `uq_sessions_token_hash` (`token_hash`),
   KEY `idx_sessions_user_id` (`user_id`),
   CONSTRAINT `fk_sessions_user`
+    FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+    ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ─── Password reset tokens ────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS `password_reset_tokens` (
+  `id`         VARCHAR(36) NOT NULL,
+  `user_id`    VARCHAR(36) NOT NULL,
+  `token_hash` CHAR(64)    NOT NULL,
+  `created_at` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `expires_at` DATETIME    NOT NULL,
+  `used_at`    DATETIME    NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_reset_token_hash` (`token_hash`),
+  KEY `idx_reset_user_id` (`user_id`),
+  CONSTRAINT `fk_reset_user`
     FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
     ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

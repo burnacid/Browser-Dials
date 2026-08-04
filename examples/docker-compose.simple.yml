@@ -46,7 +46,6 @@ services:
       DB_USER: ${DB_USER:-browser_dials}
       DB_PASS: ${DB_PASS:-changeme}
       DB_NAME: ${DB_NAME:-browser_dials}
-      API_KEY: ${API_KEY:-change-me-to-a-long-random-secret}
     ports:
       - "${SERVER_PORT:-3737}:3737"
     volumes:

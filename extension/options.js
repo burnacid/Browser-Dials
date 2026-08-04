@@ -40,7 +40,6 @@ const STORAGE_KEY_ACTIVE      = 'active_profile_id';
 const STORAGE_KEY_OPEN_IN_TAB = 'open_in_new_tab';
 const STORAGE_KEY_SYNC_MODE = SyncClient.STORAGE_KEY_SYNC_MODE;
 const STORAGE_KEY_SYNC_SERVER_URL = SyncClient.STORAGE_KEY_SYNC_SERVER_URL;
-const STORAGE_KEY_SYNC_API_KEY = SyncClient.STORAGE_KEY_SYNC_API_KEY;
 const STORAGE_KEY_SYNC_USERNAME = SyncClient.STORAGE_KEY_SYNC_USERNAME;
 const STORAGE_KEY_SYNC_LAST_SUCCESS_AT = 'sync_last_success_at';
 const STORAGE_KEY_SYNC_LAST_SNAPSHOT_HASH = 'sync_last_snapshot_hash';
@@ -441,7 +440,7 @@ async function forceSyncNow() {
     setSyncStatus('Enter a valid server URL to force sync.', 'err');
     return;
   }
-  if (!draft.apiKey || !draft.username || !draft.token) {
+  if (!draft.username || !draft.token) {
     debug('Missing sync credentials');
     setSyncStatus('Log in before force syncing.', 'err');
     return;
@@ -834,7 +833,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     STORAGE_KEY_OPEN_IN_TAB,
     STORAGE_KEY_SYNC_MODE,
     STORAGE_KEY_SYNC_SERVER_URL,
-    STORAGE_KEY_SYNC_API_KEY,
     STORAGE_KEY_SYNC_USERNAME,
     STORAGE_KEY_SYNC_LAST_SUCCESS_AT,
     STORAGE_KEY_SYNC_AUTH_VIEW,
@@ -858,7 +856,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('pref-new-tab').checked = stored[STORAGE_KEY_OPEN_IN_TAB] ?? false;
   document.getElementById('sync-mode').value = stored[STORAGE_KEY_SYNC_MODE] || 'local';
   document.getElementById('sync-server-url').value = stored[STORAGE_KEY_SYNC_SERVER_URL] || '';
-  document.getElementById('sync-api-key').value = stored[STORAGE_KEY_SYNC_API_KEY] || '';
   document.getElementById('sync-username').value = stored[STORAGE_KEY_SYNC_USERNAME] || '';
   document.getElementById('sync-password').value = '';
   updateLastSyncLabel(Number(stored[STORAGE_KEY_SYNC_LAST_SUCCESS_AT]) || 0);
@@ -1343,16 +1340,15 @@ async function saveSyncSettings() {
   debug('saveSyncSettings called');
   const mode = document.getElementById('sync-mode').value;
   const rawUrl = document.getElementById('sync-server-url').value.trim();
-  const apiKey = document.getElementById('sync-api-key').value.trim();
   const username = document.getElementById('sync-username').value.trim();
   const password = document.getElementById('sync-password').value;
 
   let normalizedUrl = '';
   if (mode === 'server') {
     debug('Server mode - validating settings');
-    if (!rawUrl || !apiKey || !username || !password) {
+    if (!rawUrl || !username || !password) {
       debug('Missing required credentials');
-      setSyncStatus('Server URL, API key, username, and password are required for server mode.', 'err');
+      setSyncStatus('Server URL, username, and password are required for server mode.', 'err');
       return;
     }
     try {
@@ -1375,7 +1371,6 @@ async function saveSyncSettings() {
   await chrome.storage.local.set({
     [STORAGE_KEY_SYNC_MODE]: mode,
     [STORAGE_KEY_SYNC_SERVER_URL]: normalizedUrl,
-    [STORAGE_KEY_SYNC_API_KEY]: apiKey,
     [STORAGE_KEY_SYNC_USERNAME]: username,
     [STORAGE_KEY_SYNC_AUTH_VIEW]: document.getElementById('sync-auth-view').value,
   });
@@ -1385,7 +1380,7 @@ async function saveSyncSettings() {
   if (mode === 'server') {
     debug('Logging in...');
     setSyncStatus('Sync settings saved. Logging in...', 'ok');
-    await loginToServer(normalizedUrl, apiKey, username, password);
+    await loginToServer(normalizedUrl, username, password);
     return;
   }
 
@@ -1399,11 +1394,11 @@ async function saveSyncSettings() {
   setSyncStatus('Sync settings saved (local mode).', 'ok');
 }
 
-async function loginToServer(baseUrl, apiKey, username, password) {
+async function loginToServer(baseUrl, username, password) {
   debug('Logging in to', baseUrl);
   setSyncStatus('Logging in...', 'ok');
   try {
-    await SyncClient.login(baseUrl, apiKey, username, password);
+    await SyncClient.login(baseUrl, username, password);
     syncLoggedIn = true;
     syncLoggedUser = username;
     document.getElementById('sync-password').value = '';
@@ -1425,7 +1420,6 @@ async function testSyncConnection() {
   debug('testSyncConnection called');
   const mode = document.getElementById('sync-mode').value;
   const rawUrl = document.getElementById('sync-server-url').value.trim();
-  const apiKey = document.getElementById('sync-api-key').value.trim();
   const username = document.getElementById('sync-username').value.trim();
   const password = document.getElementById('sync-password').value;
 
@@ -1434,9 +1428,9 @@ async function testSyncConnection() {
     setSyncStatus('Connection test is only available in server mode.', 'err');
     return;
   }
-  if (!rawUrl || !apiKey || !username || !password) {
+  if (!rawUrl || !username || !password) {
     debug('Missing connection test credentials');
-    setSyncStatus('Enter server URL, API key, username, and password first.', 'err');
+    setSyncStatus('Enter server URL, username, and password first.', 'err');
     return;
   }
 
@@ -1451,22 +1445,22 @@ async function testSyncConnection() {
     return;
   }
 
-  await loginToServer(baseUrl, apiKey, username, password);
+  await loginToServer(baseUrl, username, password);
 }
 
 async function registerAccount() {
   setLastSyncAction('register');
   const rawUrl = document.getElementById('sync-server-url').value.trim();
-  const apiKey = document.getElementById('sync-api-key').value.trim();
   const username = document.getElementById('register-username').value.trim();
+  const email = document.getElementById('register-email').value.trim();
   const password = document.getElementById('register-password').value;
 
-  if (!rawUrl || !apiKey) {
-    setSyncStatus('Enter server URL and API key before registering.', 'err');
+  if (!rawUrl) {
+    setSyncStatus('Enter a server URL before registering.', 'err');
     return;
   }
-  if (!username || !password) {
-    setSyncStatus('Enter username and password to register.', 'err');
+  if (!username || !email || !password) {
+    setSyncStatus('Enter username, email, and password to register.', 'err');
     return;
   }
 
@@ -1483,11 +1477,8 @@ async function registerAccount() {
   try {
     const resp = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({ username, password }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, email, password }),
     });
 
     if (resp.status === 201) {
@@ -1497,23 +1488,22 @@ async function registerAccount() {
       await chrome.storage.local.set({ [STORAGE_KEY_SYNC_AUTH_VIEW]: 'login' });
       updateSyncControlState();
       setSyncStatus('Account registered. Logging in...', 'ok');
-      await loginToServer(baseUrl, apiKey, username, password);
+      await loginToServer(baseUrl, username, password);
       return;
     }
 
     if (resp.status === 409) {
-      setSyncStatus('Username already exists.', 'err');
+      const body = await resp.json().catch(() => ({}));
+      setSyncStatus(body.code === 'EMAIL_EXISTS' ? 'Email already registered.' : 'Username already exists.', 'err');
       return;
     }
 
-    if (resp.status === 401 || resp.status === 403) {
+    if (resp.status === 403) {
       const body = await resp.json().catch(() => ({}));
       if (body.code === 'REGISTRATION_DISABLED') {
         setSyncStatus('Registration is currently disabled on this server. Ask the admin to enable it.', 'err');
         return;
       }
-      setSyncStatus('Invalid API key.', 'err');
-      return;
     }
 
     const body = await resp.json().catch(() => ({}));
@@ -1530,7 +1520,7 @@ async function changeSyncPassword() {
 
   const syncConfig = await getSyncConfig();
 
-  if (syncConfig.mode !== 'server' || !syncConfig.serverUrl || !syncConfig.apiKey || !syncConfig.username || !syncConfig.token) {
+  if (syncConfig.mode !== 'server' || !syncConfig.serverUrl || !syncConfig.username || !syncConfig.token) {
     setSyncStatus('Log in before changing your password.', 'err');
     return;
   }
@@ -1810,7 +1800,7 @@ document.getElementById('btn-sync-logout').addEventListener('click', async () =>
   setSyncStatus('Logged out. You can log on with another account.', 'ok');
 });
 
-['sync-server-url', 'sync-api-key', 'sync-username', 'sync-password'].forEach(id => {
+['sync-server-url', 'sync-username', 'sync-password'].forEach(id => {
   document.getElementById(id).addEventListener('input', async () => {
     if (!syncLoggedIn) {
       updateSyncHealthPanel();
@@ -1922,17 +1912,32 @@ function updatePortalLink() {
   const rawUrl = document.getElementById('sync-server-url').value.trim();
   const row = document.getElementById('sync-portal-row');
   const link = document.getElementById('link-open-portal');
-  if (mode !== 'server' || !syncLoggedIn || !rawUrl) {
+  const forgotLink = document.getElementById('link-forgot-password');
+
+  let portalUrl = '';
+  if (mode === 'server' && rawUrl) {
+    try {
+      portalUrl = `${new URL(rawUrl).origin}/portal/`;
+    } catch {
+      portalUrl = '';
+    }
+  }
+
+  if (forgotLink) {
+    if (portalUrl) {
+      forgotLink.href = portalUrl;
+      forgotLink.closest('.section-hint').hidden = false;
+    } else if (forgotLink.closest('.section-hint')) {
+      forgotLink.closest('.section-hint').hidden = true;
+    }
+  }
+
+  if (!portalUrl || !syncLoggedIn) {
     row.hidden = true;
     return;
   }
-  try {
-    const baseUrl = new URL(rawUrl).origin;
-    link.href = `${baseUrl}/portal/`;
-    row.hidden = false;
-  } catch {
-    row.hidden = true;
-  }
+  link.href = portalUrl;
+  row.hidden = false;
 }
 
 function updateSyncControlState() {
@@ -1944,7 +1949,6 @@ function updateSyncControlState() {
   const loginSection = document.getElementById('sync-login-section');
   const registerSection = document.getElementById('sync-register-section');
   const serverUrlRow = document.getElementById('sync-server-url-row');
-  const apiKeyRow = document.getElementById('sync-api-key-row');
   const authViewRow = document.getElementById('sync-auth-view-row');
   const loginStateRow = document.getElementById('sync-login-state-row');
   const loginActionsRow = document.getElementById('sync-login-actions-row');
@@ -1952,7 +1956,6 @@ function updateSyncControlState() {
   const forceRow = document.getElementById('sync-force-row');
   serverFields.style.display = disabled ? 'none' : 'block';
   document.getElementById('sync-server-url').disabled = disabled;
-  document.getElementById('sync-api-key').disabled = disabled;
   document.getElementById('sync-username').disabled = disabled;
   document.getElementById('sync-password').disabled = disabled;
   document.getElementById('btn-sync-test').disabled = disabled;
@@ -1966,7 +1969,6 @@ function updateSyncControlState() {
 
   if (disabled) {
     serverUrlRow.style.display = 'none';
-    apiKeyRow.style.display = 'none';
     authViewRow.style.display = 'none';
     loginStateRow.style.display = 'none';
     loginActionsRow.style.display = 'none';
@@ -1983,7 +1985,6 @@ function updateSyncControlState() {
 
   if (syncLoggedIn) {
     serverUrlRow.style.display = 'none';
-    apiKeyRow.style.display = 'none';
     authViewRow.style.display = 'none';
     loginStateRow.style.display = 'flex';
     loginSection.style.display = 'none';
@@ -1996,7 +1997,6 @@ function updateSyncControlState() {
   }
 
   serverUrlRow.style.display = 'flex';
-  apiKeyRow.style.display = 'flex';
   authViewRow.style.display = 'flex';
   loginStateRow.style.display = 'none';
   loginActionsRow.style.display = 'flex';
@@ -2025,7 +2025,7 @@ function updateSyncHealthPanel() {
 
   const draft = getDraftSyncConfigFromInputs();
   const mode = draft.mode || 'local';
-  const configReady = !!(draft.serverUrl && draft.apiKey && draft.username) && syncLoggedIn;
+  const configReady = !!(draft.serverUrl && draft.username) && syncLoggedIn;
 
   modeEl.textContent = mode === 'server' ? 'Server sync' : 'Local only';
   connectionEl.textContent = mode === 'server'
@@ -2122,7 +2122,6 @@ function getDraftSyncConfigFromInputs() {
   return {
     mode,
     serverUrl,
-    apiKey: document.getElementById('sync-api-key').value.trim(),
     username: document.getElementById('sync-username').value.trim(),
     password: document.getElementById('sync-password').value,
   };

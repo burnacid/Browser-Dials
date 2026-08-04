@@ -71,11 +71,10 @@ for /L %%i in (1,1,30) do (
         echo Database is accessible at: localhost:3306
         echo.
         echo Next steps:
-        echo   1. Get your API key: type .env and find API_KEY
-        echo   2. Open the Browser Dials extension settings
-        echo   3. Enable sync and enter:
+        echo   1. Open the Browser Dials extension settings
+        echo   2. Enable sync and enter:
         echo      - Server: http://localhost:3737
-        echo      - API Key: (value from .env)
+        echo      - Log in or create an account
         echo.
         echo Useful commands:
         echo   - View logs:        docker-compose logs -f

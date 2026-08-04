@@ -51,7 +51,6 @@ services:
       DB_USER: ${DB_USER:-browser_dials}
       DB_PASS: ${DB_PASS}
       DB_NAME: ${DB_NAME:-browser_dials}
-      API_KEY: ${API_KEY}
     volumes:
       - uploads:/app/uploads
     networks:

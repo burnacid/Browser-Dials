@@ -3,7 +3,7 @@
 const express = require('express');
 const db = require('../db');
 const { ensureJsonObjectBody, validateWith } = require('../middleware/validate');
-const { sendError, maskSecret } = require('../lib/http');
+const { sendError } = require('../lib/http');
 const { getRegistrationEnabled, setRegistrationEnabled } = require('../lib/settings');
 
 const router = express.Router();
@@ -45,7 +45,7 @@ async function countRemainingAdmins(excludingUserId) {
 router.get('/users', async (req, res) => {
   try {
     const [rows] = await db.execute(
-      `SELECT u.id, u.username, u.is_active, u.is_admin, u.created_at,
+      `SELECT u.id, u.username, u.email, u.is_active, u.is_admin, u.created_at,
               (SELECT COUNT(*) FROM profiles p WHERE p.user_id = u.id) AS profile_count,
               (SELECT COUNT(*) FROM dials d
                  INNER JOIN profiles p ON p.id = d.profile_id
@@ -56,6 +56,7 @@ router.get('/users', async (req, res) => {
     return res.json(rows.map(row => ({
       id: row.id,
       username: row.username,
+      email: row.email || '',
       isActive: !!row.is_active,
       isAdmin: !!row.is_admin,
       createdAt: row.created_at,
@@ -159,26 +160,6 @@ router.get('/stats', async (req, res) => {
   } catch (err) {
     console.error('Admin stats error:', err.message);
     return sendError(res, 500, 'ADMIN_STATS_FAILED', 'could not load stats');
-  }
-});
-
-// ─── Deployment API key (admin visibility, independent of the caller's own ──
-//    auth headers — the portal never sends one, so this can't rely on
-//    req.auth.apiKeyId the way a per-request lookup would) ────────────────────
-router.get('/api-key', async (req, res) => {
-  try {
-    const [rows] = await db.execute(
-      'SELECT key_value, label, created_at FROM api_keys ORDER BY created_at ASC LIMIT 1'
-    );
-    const key = rows[0];
-    return res.json({
-      label: key?.label || '',
-      masked: key ? maskSecret(key.key_value) : '',
-      createdAt: key?.created_at || null,
-    });
-  } catch (err) {
-    console.error('Admin api-key error:', err.message);
-    return sendError(res, 500, 'ADMIN_API_KEY_FAILED', 'could not load API key info');
   }
 });
 

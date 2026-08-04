@@ -8,7 +8,6 @@
 (function (global) {
   const STORAGE_KEY_SYNC_MODE = 'sync_mode';
   const STORAGE_KEY_SYNC_SERVER_URL = 'sync_server_url';
-  const STORAGE_KEY_SYNC_API_KEY = 'sync_api_key';
   const STORAGE_KEY_SYNC_USERNAME = 'sync_username';
   const STORAGE_KEY_SYNC_TOKEN = 'sync_token';
   const STORAGE_KEY_SYNC_TOKEN_EXPIRES_AT = 'sync_token_expires_at';
@@ -31,28 +30,23 @@
     const stored = await chromeGet([
       STORAGE_KEY_SYNC_MODE,
       STORAGE_KEY_SYNC_SERVER_URL,
-      STORAGE_KEY_SYNC_API_KEY,
       STORAGE_KEY_SYNC_USERNAME,
       STORAGE_KEY_SYNC_TOKEN,
     ]);
     return {
       mode: stored[STORAGE_KEY_SYNC_MODE] || 'local',
       serverUrl: normalizeServerUrl(stored[STORAGE_KEY_SYNC_SERVER_URL]),
-      apiKey: stored[STORAGE_KEY_SYNC_API_KEY] || '',
       username: stored[STORAGE_KEY_SYNC_USERNAME] || '',
       token: stored[STORAGE_KEY_SYNC_TOKEN] || '',
     };
   }
 
   function authHeaders(config) {
-    return {
-      Authorization: `Bearer ${config.apiKey}`,
-      'X-Sync-Token': config.token,
-    };
+    return { 'X-Sync-Token': config.token };
   }
 
   function hasCredentials(config) {
-    return config.mode === 'server' && !!config.serverUrl && !!config.apiKey && !!config.token;
+    return config.mode === 'server' && !!config.serverUrl && !!config.token;
   }
 
   async function clearSession() {
@@ -68,14 +62,11 @@
    * Logs in against the server and stores the returned session token.
    * Never persists the password anywhere.
    */
-  async function login(serverUrl, apiKey, username, password) {
+  async function login(serverUrl, username, password) {
     const baseUrl = normalizeServerUrl(serverUrl);
     const resp = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password }),
     });
 
@@ -117,12 +108,11 @@
   async function logout() {
     try {
       const config = await getSyncConfig();
-      if (config.serverUrl && config.apiKey && config.token) {
+      if (config.serverUrl && config.token) {
         await fetch(`${config.serverUrl}/api/auth/logout`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${config.apiKey}`,
             'X-Sync-Token': config.token,
           },
           body: JSON.stringify({ token: config.token }),
@@ -166,7 +156,6 @@
     setIcon,
     STORAGE_KEY_SYNC_MODE,
     STORAGE_KEY_SYNC_SERVER_URL,
-    STORAGE_KEY_SYNC_API_KEY,
     STORAGE_KEY_SYNC_USERNAME,
     STORAGE_KEY_SYNC_TOKEN,
     STORAGE_KEY_SYNC_TOKEN_EXPIRES_AT,

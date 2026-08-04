@@ -7,7 +7,7 @@
     "start": "node index.js",
     "dev": "node --watch index.js",
     "create-user": "node scripts/create-user.js",
-    "lint": "node --check index.js db.js security.js lib/http.js lib/session.js lib/settings.js middleware/apiKey.js middleware/auth.js middleware/validate.js routes/admin.js routes/auth.js routes/dials.js routes/profiles.js scripts/create-user.js",
+    "lint": "node --check index.js db.js security.js lib/http.js lib/session.js lib/settings.js lib/mailer.js lib/passwordReset.js middleware/auth.js middleware/validate.js routes/admin.js routes/auth.js routes/dials.js routes/profiles.js scripts/create-user.js",
     "test": "node --test"
   },
   "dependencies": {
@@ -16,6 +16,7 @@
     "express": "^4.19.2",
     "multer": "^1.4.5-lts.1",
     "mysql2": "^3.11.0",
+    "nodemailer": "^9.0.4",
     "uuid": "^10.0.0"
   }
 }

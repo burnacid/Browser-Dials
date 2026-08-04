@@ -22,11 +22,11 @@ docker-compose up -d
 # 5. Create first user
 docker-compose exec server node scripts/create-user.js admin password
 
-# 6. Access the API
-curl -H "Authorization: Bearer $(cat .env | grep API_KEY | cut -d= -f2)" \
-     -H "X-Sync-User: admin" \
-     -H "X-Sync-Password: password" \
-     http://localhost:3737/api/sync
+# 6. Log in to get a session token, then access the API
+TOKEN=$(curl -s -X POST http://localhost:3737/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"password"}' | jq -r .token)
+curl -H "X-Sync-Token: $TOKEN" http://localhost:3737/api/sync
 ```
 
 ## Production Deployment
@@ -237,10 +237,10 @@ DB_PORT=3307
 
 ### Verify API is working
 ```bash
-curl -H "Authorization: Bearer YOUR_API_KEY" \
-     -H "X-Sync-User: admin" \
-     -H "X-Sync-Password: yourpassword" \
-     http://localhost:3737/api/sync
+TOKEN=$(curl -s -X POST http://localhost:3737/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"yourpassword"}' | jq -r .token)
+curl -H "X-Sync-Token: $TOKEN" http://localhost:3737/api/sync
 ```
 
 ---

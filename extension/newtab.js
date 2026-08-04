@@ -28,7 +28,6 @@ const STORAGE_KEY_ACTIVE      = 'active_profile_id';
 const STORAGE_KEY_OPEN_IN_TAB = 'open_in_new_tab';
 const STORAGE_KEY_SYNC_MODE = SyncClient.STORAGE_KEY_SYNC_MODE;
 const STORAGE_KEY_SYNC_SERVER_URL = SyncClient.STORAGE_KEY_SYNC_SERVER_URL;
-const STORAGE_KEY_SYNC_API_KEY = SyncClient.STORAGE_KEY_SYNC_API_KEY;
 const STORAGE_KEY_SYNC_USERNAME = SyncClient.STORAGE_KEY_SYNC_USERNAME;
 const STORAGE_KEY_SYNC_TOKEN = SyncClient.STORAGE_KEY_SYNC_TOKEN;
 const STORAGE_KEY_SYNC_LAST_PULL_AT = 'sync_last_pull_at';
@@ -61,7 +60,6 @@ let activeProfileId = null;
 let openInNewTab = false;
 let syncMode = 'local';
 let syncServerUrl = '';
-let syncApiKey = '';
 let syncUsername = '';
 let syncToken = '';
 let syncLastPullAt = 0;
@@ -406,7 +404,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     STORAGE_KEY_OPEN_IN_TAB,
     STORAGE_KEY_SYNC_MODE,
     STORAGE_KEY_SYNC_SERVER_URL,
-    STORAGE_KEY_SYNC_API_KEY,
     STORAGE_KEY_SYNC_USERNAME,
     STORAGE_KEY_SYNC_TOKEN,
     STORAGE_KEY_SYNC_LAST_PULL_AT,
@@ -432,7 +429,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   openInNewTab  = stored[STORAGE_KEY_OPEN_IN_TAB] ?? false;
   syncMode = stored[STORAGE_KEY_SYNC_MODE] || 'local';
   syncServerUrl = stored[STORAGE_KEY_SYNC_SERVER_URL] || '';
-  syncApiKey = stored[STORAGE_KEY_SYNC_API_KEY] || '';
   syncUsername = stored[STORAGE_KEY_SYNC_USERNAME] || '';
   syncToken = stored[STORAGE_KEY_SYNC_TOKEN] || '';
   syncLastPullAt = Number(stored[STORAGE_KEY_SYNC_LAST_PULL_AT]) || 0;
@@ -454,7 +450,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const hasSyncCredentials = syncMode === 'server'
     && !!syncServerUrl
-    && !!syncApiKey
     && !!syncUsername
     && !!syncToken;
   const isSyncDue = hasSyncCredentials
@@ -511,10 +506,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes[STORAGE_KEY_OPEN_IN_TAB]) {
     openInNewTab = changes[STORAGE_KEY_OPEN_IN_TAB].newValue ?? false;
   }
-  if (changes[STORAGE_KEY_SYNC_MODE] || changes[STORAGE_KEY_SYNC_SERVER_URL] || changes[STORAGE_KEY_SYNC_API_KEY] || changes[STORAGE_KEY_SYNC_USERNAME] || changes[STORAGE_KEY_SYNC_TOKEN]) {
+  if (changes[STORAGE_KEY_SYNC_MODE] || changes[STORAGE_KEY_SYNC_SERVER_URL] || changes[STORAGE_KEY_SYNC_USERNAME] || changes[STORAGE_KEY_SYNC_TOKEN]) {
     syncMode = (changes[STORAGE_KEY_SYNC_MODE]?.newValue) ?? syncMode;
     syncServerUrl = (changes[STORAGE_KEY_SYNC_SERVER_URL]?.newValue) ?? syncServerUrl;
-    syncApiKey = (changes[STORAGE_KEY_SYNC_API_KEY]?.newValue) ?? syncApiKey;
     syncUsername = (changes[STORAGE_KEY_SYNC_USERNAME]?.newValue) ?? syncUsername;
     syncToken = (changes[STORAGE_KEY_SYNC_TOKEN]?.newValue) ?? syncToken;
     loadInitialState(true).then(() => {
@@ -2340,7 +2334,7 @@ async function saveLocal() {
 async function loadInitialState(forcePull = false) {
   debug('loadInitialState called', { forcePull, syncMode, syncLastPullAt });
   if (syncMode === 'server') {
-    if (!syncServerUrl || !syncApiKey || !syncUsername || !syncToken) {
+    if (!syncServerUrl || !syncUsername || !syncToken) {
       debug('Server mode incomplete - missing credentials');
       setSyncStatus('Log in to server sync in Settings.', true);
       return;
@@ -2576,7 +2570,7 @@ async function fetchServerState() {
   debug('fetchServerState - connecting to', syncServerUrl);
   const resp = await fetch(`${syncServerUrl}/api/sync`, {
     method: 'GET',
-    headers: SyncClient.authHeaders({ apiKey: syncApiKey, token: syncToken }),
+    headers: SyncClient.authHeaders({ token: syncToken }),
   });
   if (!resp.ok) {
     debug('Server returned HTTP', resp.status);
@@ -2609,7 +2603,7 @@ async function pushStateToServer() {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...SyncClient.authHeaders({ apiKey: syncApiKey, token: syncToken }),
+      ...SyncClient.authHeaders({ token: syncToken }),
     },
     body: JSON.stringify(payload),
   });
@@ -3128,7 +3122,7 @@ async function syncNowFromTopbar() {
       showToast('Switch to server mode in Settings to sync', 'ok');
       return;
     }
-    if (!syncServerUrl || !syncApiKey || !syncUsername || !syncToken) {
+    if (!syncServerUrl || !syncUsername || !syncToken) {
       setSyncStatus('Log in to server sync in Settings', true);
       return;
     }

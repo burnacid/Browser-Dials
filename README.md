@@ -46,15 +46,13 @@ The optional sync server lets you keep your dials consistent across multiple bro
 
 ### Authentication
 
-Every API request requires:
+Log in via `POST /api/auth/login` (username + password) to receive a session token, then send it on every subsequent request:
 
 | Header | Value |
 |---|---|
-| `Authorization` | `Bearer <api_key>` |
-| `X-Sync-User` | Your username |
-| `X-Sync-Password` | Your password |
+| `X-Sync-Token` | Session token returned by `/api/auth/login` |
 
-Passwords are stored as PBKDF2-SHA256 hashes (120 000 iterations).
+Passwords are stored as PBKDF2-SHA256 hashes (120 000 iterations). Registration requires an email address and can be enabled/disabled by an admin from the account portal (`/portal`) or `PATCH /api/admin/settings`. Forgotten passwords are reset via an emailed link (see `SMTP_*` env vars below) — configured through the portal's "Forgot password?" link.
 
 ### Running with Docker (recommended)
 
@@ -133,14 +131,18 @@ node scripts/create-user.js <username> <password>
 | `DB_USER` | `browser_dials` | Database user |
 | `DB_PASS` | *(required)* | Database password |
 | `DB_NAME` | `browser_dials` | Database name |
-| `API_KEY` | *(required)* | Shared secret used to authenticate requests |
+| `SYNC_DEFAULT_USERNAME` / `SYNC_DEFAULT_PASSWORD` | *(optional)* | Seeds a bootstrap account, promoted to admin |
+| `PUBLIC_URL` | *(request-derived)* | Base URL used to build links in emails |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` / `SMTP_SECURE` | *(optional)* | Outgoing mail for password-reset emails; if unset, reset links are logged instead of emailed |
 
 ### API Endpoints
 
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/api/auth/login` | Log in, verify credentials |
-| `POST` | `/api/auth/register` | Register a new account (API key required) |
+| `POST` | `/api/auth/login` | Log in, returns a session token |
+| `POST` | `/api/auth/register` | Register a new account (requires email; admin can disable) |
+| `POST` | `/api/auth/forgot-password` | Request a password-reset email |
+| `POST` | `/api/auth/reset-password` | Reset password using an emailed token |
 | `GET` | `/api/sync` | Fetch all profiles + dials for the user |
 | `POST` | `/api/sync` | Push all profiles + dials (full replace) |
 | `GET` | `/api/profiles` | List profiles |
