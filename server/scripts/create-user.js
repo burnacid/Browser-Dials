@@ -26,7 +26,7 @@ async function run() {
 
     await db.execute(
       'INSERT INTO users (id, username, password_hash, is_active, is_admin) VALUES (?, ?, ?, 1, ?)',
-      [uuidv4(), username, hashPassword(password), isAdmin ? 1 : 0]
+      [uuidv4(), username, await hashPassword(password), isAdmin ? 1 : 0]
     );
     console.log(`Created user${isAdmin ? ' (admin)' : ''}: ${username}`);
     process.exit(0);

@@ -2659,9 +2659,12 @@ function renderSyncStatusChip() {
   el.className = `sync-status sync-status--${tone}`;
   el.innerHTML = `
     <span class="sync-status__icon" aria-hidden="true"><svg class="icon"><use href="icons/ui-sprite.svg#${iconName}"></use></svg></span>
-    <span class="sync-status__label">${label}</span>
-    <span class="sync-status__meta">${freshness}</span>
+    <span class="sync-status__label"></span>
+    <span class="sync-status__meta"></span>
   `;
+  // The label can contain server error text, so set it as plain text.
+  el.querySelector('.sync-status__label').textContent = label;
+  el.querySelector('.sync-status__meta').textContent = freshness;
 }
 
 function showToast(message, tone = 'ok', options = {}) {

@@ -3,7 +3,7 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db');
-const { hashPassword, verifyPassword } = require('../security');
+const { hashPassword, verifyPassword, needsRehash, getDummyHash } = require('../security');
 const {
   createSessionToken,
   revokeSessionToken,
@@ -16,11 +16,34 @@ const { sendError } = require('../lib/http');
 const requireAuth = require('../middleware/auth');
 const { getRegistrationEnabled } = require('../lib/settings');
 const { createResetToken, verifyAndConsumeResetToken } = require('../lib/passwordReset');
-const { sendPasswordResetEmail } = require('../lib/mailer');
+const { sendPasswordResetEmail, isConfigured: isMailConfigured } = require('../lib/mailer');
+const {
+  loginLimiter,
+  registerLimiter,
+  forgotPasswordLimiter,
+  resetPasswordLimiter,
+  passwordCheckLimiter,
+} = require('../lib/rateLimit');
 
 const router = express.Router();
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Base URL for password-reset links. When emails are really sent it must come
+ * from PUBLIC_URL: the request's Host header is attacker-controlled and would
+ * let someone mail a victim a reset link pointing at their own site. Without
+ * SMTP the link is only written to the server log, so the request host is fine.
+ */
+function getResetBaseUrl(req) {
+  const configured = (process.env.PUBLIC_URL || '').trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  if (isMailConfigured()) {
+    console.error('PUBLIC_URL is not set — refusing to email a password-reset link. Set PUBLIC_URL to your server\'s public address.');
+    return null;
+  }
+  return `${req.protocol}://${req.get('host')}`;
+}
 
 function validateDeleteAccountPayload(req) {
   const currentPassword = String(req.body?.current_password || '');
@@ -108,7 +131,7 @@ function validateChangePasswordPayload(req) {
   return null;
 }
 
-router.post('/login', ensureJsonObjectBody, validateWith(validateLoginPayload), async (req, res) => {
+router.post('/login', loginLimiter, ensureJsonObjectBody, validateWith(validateLoginPayload), async (req, res) => {
   const username = String(req.body?.username || '').trim();
   const password = String(req.body?.password || '');
 
@@ -118,15 +141,21 @@ router.post('/login', ensureJsonObjectBody, validateWith(validateLoginPayload), 
       [username]
     );
     if (rows.length === 0) {
+      // Same work as a real check, so response time doesn't reveal unknown usernames.
+      await verifyPassword(password, await getDummyHash());
       return sendError(res, 403, 'INVALID_USER_CREDENTIALS', 'Invalid user credentials');
     }
 
     const user = rows[0];
+    // Check the password first so "disabled" is only revealed to the real owner.
+    if (!(await verifyPassword(password, user.password_hash))) {
+      return sendError(res, 403, 'INVALID_USER_CREDENTIALS', 'Invalid user credentials');
+    }
     if (!user.is_active) {
       return sendError(res, 403, 'USER_DISABLED', 'User is disabled');
     }
-    if (!verifyPassword(password, user.password_hash)) {
-      return sendError(res, 403, 'INVALID_USER_CREDENTIALS', 'Invalid user credentials');
+    if (needsRehash(user.password_hash)) {
+      await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [await hashPassword(password), user.id]);
     }
 
     const { token, expiresAt } = await createSessionToken(user.id);
@@ -155,7 +184,7 @@ router.get('/registration-status', async (req, res) => {
   }
 });
 
-router.post('/forgot-password', ensureJsonObjectBody, validateWith(validateForgotPasswordPayload), async (req, res) => {
+router.post('/forgot-password', forgotPasswordLimiter, ensureJsonObjectBody, validateWith(validateForgotPasswordPayload), async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
 
   try {
@@ -163,9 +192,9 @@ router.post('/forgot-password', ensureJsonObjectBody, validateWith(validateForgo
       'SELECT id, is_active FROM users WHERE email = ? LIMIT 1',
       [email]
     );
-    if (rows.length > 0 && rows[0].is_active) {
+    const baseUrl = getResetBaseUrl(req);
+    if (rows.length > 0 && rows[0].is_active && baseUrl) {
       const { token } = await createResetToken(rows[0].id);
-      const baseUrl = (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
       const resetUrl = `${baseUrl}/portal/reset-password.html?token=${token}`;
       sendPasswordResetEmail(email, resetUrl).catch(err => {
         console.error('Failed to send password reset email:', err.message);
@@ -179,7 +208,7 @@ router.post('/forgot-password', ensureJsonObjectBody, validateWith(validateForgo
   }
 });
 
-router.post('/reset-password', ensureJsonObjectBody, validateWith(validateResetPasswordPayload), async (req, res) => {
+router.post('/reset-password', resetPasswordLimiter, ensureJsonObjectBody, validateWith(validateResetPasswordPayload), async (req, res) => {
   const token = String(req.body?.token || '').trim();
   const newPassword = String(req.body?.new_password || '');
 
@@ -189,7 +218,7 @@ router.post('/reset-password', ensureJsonObjectBody, validateWith(validateResetP
       return sendError(res, 400, 'INVALID_RESET_TOKEN', 'Reset link is invalid or expired');
     }
 
-    await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [hashPassword(newPassword), userId]);
+    await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [await hashPassword(newPassword), userId]);
     await revokeAllSessionsForUser(userId);
     return res.json({ ok: true });
   } catch (err) {
@@ -198,7 +227,7 @@ router.post('/reset-password', ensureJsonObjectBody, validateWith(validateResetP
   }
 });
 
-router.post('/register', ensureJsonObjectBody, validateWith(validateRegisterPayload), async (req, res) => {
+router.post('/register', registerLimiter, ensureJsonObjectBody, validateWith(validateRegisterPayload), async (req, res) => {
   const username = String(req.body?.username || '').trim();
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
@@ -220,7 +249,7 @@ router.post('/register', ensureJsonObjectBody, validateWith(validateRegisterPayl
 
     await db.execute(
       'INSERT INTO users (id, username, email, password_hash, is_active) VALUES (?, ?, ?, ?, 1)',
-      [uuidv4(), username, email, hashPassword(password)]
+      [uuidv4(), username, email, await hashPassword(password)]
     );
 
     return res.status(201).json({ ok: true, username });
@@ -230,7 +259,7 @@ router.post('/register', ensureJsonObjectBody, validateWith(validateRegisterPayl
   }
 });
 
-router.post('/change-password', requireAuth, ensureJsonObjectBody, validateWith(validateChangePasswordPayload), async (req, res) => {
+router.post('/change-password', requireAuth, passwordCheckLimiter, ensureJsonObjectBody, validateWith(validateChangePasswordPayload), async (req, res) => {
   const currentPassword = String(req.body?.current_password || '');
   const nextPassword = String(req.body?.new_password || '');
 
@@ -247,14 +276,14 @@ router.post('/change-password', requireAuth, ensureJsonObjectBody, validateWith(
     if (!user.is_active) {
       return sendError(res, 403, 'USER_DISABLED', 'user is disabled');
     }
-    if (!verifyPassword(currentPassword, user.password_hash)) {
+    if (!(await verifyPassword(currentPassword, user.password_hash))) {
       return sendError(res, 403, 'INVALID_CURRENT_PASSWORD', 'current password is incorrect');
     }
-    if (verifyPassword(nextPassword, user.password_hash)) {
+    if (await verifyPassword(nextPassword, user.password_hash)) {
       return sendError(res, 400, 'PASSWORD_UNCHANGED', 'new password must differ from current password');
     }
 
-    await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [hashPassword(nextPassword), user.id]);
+    await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [await hashPassword(nextPassword), user.id]);
     await revokeAllSessionsForUser(user.id);
     const { token, expiresAt } = await createSessionToken(user.id);
     return res.json({ ok: true, token, expires_at: expiresAt.toISOString() });
@@ -306,7 +335,7 @@ router.patch('/me', requireAuth, ensureJsonObjectBody, validateWith(validateUpda
   }
 });
 
-router.delete('/me', requireAuth, ensureJsonObjectBody, validateWith(validateDeleteAccountPayload), async (req, res) => {
+router.delete('/me', requireAuth, passwordCheckLimiter, ensureJsonObjectBody, validateWith(validateDeleteAccountPayload), async (req, res) => {
   const currentPassword = String(req.body?.current_password || '');
 
   try {
@@ -317,7 +346,7 @@ router.delete('/me', requireAuth, ensureJsonObjectBody, validateWith(validateDel
     if (rows.length === 0) {
       return sendError(res, 404, 'USER_NOT_FOUND', 'user not found');
     }
-    if (!verifyPassword(currentPassword, rows[0].password_hash)) {
+    if (!(await verifyPassword(currentPassword, rows[0].password_hash))) {
       return sendError(res, 403, 'INVALID_CURRENT_PASSWORD', 'current password is incorrect');
     }
 

@@ -2,34 +2,31 @@
 
 const express  = require('express');
 const multer   = require('multer');
-const path     = require('path');
-const fs       = require('fs');
 const { v4: uuidv4 } = require('uuid');
 const db       = require('../db');
 const { ensureJsonObjectBody, validateWith } = require('../middleware/validate');
 const { sendError } = require('../lib/http');
+const {
+  UPLOADS_DIR,
+  extensionForMime,
+  fileMatchesImageSignature,
+  safeDeleteUpload,
+} = require('../lib/uploads');
 
 const router = express.Router({ mergeParams: true });
 
 // ─── Multer setup ─────────────────────────────────────────────────────────────
-const UPLOADS_DIR = path.join(__dirname, '..', 'uploads');
-
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOADS_DIR),
-  filename:    (req, file, cb) => {
-    const ext  = path.extname(file.originalname).toLowerCase();
-    const safe = uuidv4() + ext;
-    cb(null, safe);
-  },
+  // Extension comes from the accepted MIME type, never the client file name.
+  filename:    (req, file, cb) => cb(null, uuidv4() + extensionForMime(file.mimetype)),
 });
-
-const ALLOWED_MIME = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml', 'image/x-icon']);
 
 const upload = multer({
   storage,
-  limits: { fileSize: 2 * 1024 * 1024 }, // 2 MB
+  limits: { fileSize: 2 * 1024 * 1024, files: 1 }, // 2 MB
   fileFilter: (req, file, cb) => {
-    if (ALLOWED_MIME.has(file.mimetype)) {
+    if (extensionForMime(file.mimetype)) {
       cb(null, true);
     } else {
       cb(new Error('Only image files are allowed'));
@@ -38,11 +35,7 @@ const upload = multer({
 });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-function safeDeleteFile(filePath) {
-  if (!filePath) return;
-  const full = path.join(UPLOADS_DIR, path.basename(filePath));
-  fs.unlink(full, () => {}); // best-effort, ignore errors
-}
+const safeDeleteFile = safeDeleteUpload;
 
 function validateUrl(raw) {
   try {
@@ -231,6 +224,11 @@ router.post('/:dialId/icon', upload.single('icon'), async (req, res) => {
   }
 
   try {
+    if (!(await fileMatchesImageSignature(req.file.path, req.file.mimetype))) {
+      safeDeleteFile(req.file.filename);
+      return sendError(res, 400, 'INVALID_ICON_UPLOAD', 'File content is not a valid image');
+    }
+
     const [existing] = await db.execute(
       `SELECT d.icon_path
        FROM dials d

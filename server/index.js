@@ -15,9 +15,28 @@ const profilesRouter = require('./routes/profiles');
 const dialsRouter    = require('./routes/dials');
 const adminRouter    = require('./routes/admin');
 const { maskSecret } = require('./lib/http');
+const { UPLOADS_DIR, safeDeleteUpload, setUploadHeaders } = require('./lib/uploads');
+const helmet     = require('helmet');
 
 const app  = express();
 const PORT = parseInt(process.env.PORT || '3737', 10);
+
+// Trust one reverse-proxy hop (nginx etc.) so req.protocol/req.get('host')
+// reflect X-Forwarded-Proto/X-Forwarded-Host instead of the plain-HTTP
+// connection between the proxy and this process — needed for the CORS
+// same-origin check below to recognize the portal's real https:// origin.
+// Also decides which client IP rate limits apply to. If the server is exposed
+// directly (no proxy), set TRUST_PROXY=false so clients can't fake their IP.
+app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
+
+function parseTrustProxy(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return 1;
+  if (text === 'true') return true;
+  if (text === 'false') return false;
+  if (/^\d+$/.test(text)) return parseInt(text, 10);
+  return text; // e.g. "loopback" or a subnet list
+}
 
 function sanitizeBody(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return body;
@@ -31,6 +50,8 @@ function sanitizeBody(body) {
   return clone;
 }
 
+const LOG_BODIES = process.env.DEBUG_HTTP === '1' || process.env.DEBUG_HTTP === 'true';
+
 function logHttp(event, payload) {
   const timestamp = new Date().toISOString();
   console.log(`${timestamp} [HTTP] ${event} ${JSON.stringify(payload)}`);
@@ -38,7 +59,19 @@ function logHttp(event, payload) {
 
 // ─── CORS ─────────────────────────────────────────────────────────────────────
 // Allow requests from Chrome/Brave extension pages and localhost dev tools.
-const allowedOrigins = /^chrome-extension:\/\/|^https?:\/\/localhost|^https?:\/\/127\.0\.0\.1/;
+const allowedOrigins = /^https?:\/\/localhost(:\d+)?$|^https?:\/\/127\.0\.0\.1(:\d+)?$/;
+// Optional: pin which extension IDs may call the API (comma-separated). When
+// unset, any chrome-extension:// origin is allowed (needed for unpacked installs).
+const allowedExtensionIds = (process.env.ALLOWED_EXTENSION_IDS || '')
+  .split(',')
+  .map(id => id.trim())
+  .filter(Boolean);
+
+function isAllowedExtensionOrigin(origin) {
+  const match = /^chrome-extension:\/\/([a-p]{32})$/.exec(origin);
+  if (!match) return false;
+  return allowedExtensionIds.length === 0 || allowedExtensionIds.includes(match[1]);
+}
 // Extra origins an operator can allow via env (comma-separated), e.g. a
 // separate frontend domain that isn't the server's own origin.
 const extraAllowedOrigins = (process.env.EXTRA_ALLOWED_ORIGINS || '')
@@ -56,7 +89,11 @@ app.use((req, res, next) => {
   cors({
     origin: (origin, callback) => {
       // Allow requests with no origin (e.g. curl, Postman) in development.
-      if (!origin || allowedOrigins.test(origin) || origin === selfOrigin || extraAllowedOrigins.includes(origin)) {
+      if (!origin
+        || allowedOrigins.test(origin)
+        || isAllowedExtensionOrigin(origin)
+        || origin === selfOrigin
+        || extraAllowedOrigins.includes(origin)) {
         callback(null, true);
       } else {
         callback(new Error('CORS: origin not allowed'));
@@ -77,11 +114,12 @@ app.use((req, res, next) => {
     ? maskSecret(req.headers['x-sync-token'])
     : '';
 
+  // Bodies can be large and contain every synced URL, so only log them on request.
   logHttp('incoming', {
     method: req.method,
     path: req.originalUrl,
     syncToken: maskedSyncToken,
-    body: sanitizeBody(req.body),
+    ...(LOG_BODIES ? { body: sanitizeBody(req.body) } : {}),
   });
 
   res.on('finish', () => {
@@ -97,9 +135,33 @@ app.use((req, res, next) => {
 });
 
 // ─── Static uploads ───────────────────────────────────────────────────────────
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Served with a locked-down CSP + nosniff so a stored file can never run as a
+// page on this origin (the portal keeps its session token here).
+app.use('/uploads', express.static(UPLOADS_DIR, {
+  dotfiles: 'deny',
+  setHeaders: setUploadHeaders,
+}));
 
 // ─── Account/admin portal ──────────────────────────────────────────────────────
+app.use('/portal', helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", 'data:'],
+      connectSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'none'"],
+      upgradeInsecureRequests: null,
+    },
+  },
+  // HSTS belongs on the TLS-terminating proxy; don't force it on plain-HTTP LAN setups.
+  strictTransportSecurity: false,
+  referrerPolicy: { policy: 'no-referrer' },
+}));
 app.use('/portal', express.static(path.join(__dirname, 'public', 'portal')));
 app.get('/', (req, res) => res.redirect('/portal/'));
 
@@ -173,6 +235,46 @@ app.get('/api/sync', async (req, res) => {
   }
 });
 
+/**
+ * Returns the profile/dial IDs in a sync payload that already exist but belong
+ * to a different user. Those must never be upserted by this user.
+ */
+async function findForeignIds(conn, userId, profilesPayload) {
+  const profileIds = [];
+  const dialIds = [];
+  for (const profile of profilesPayload) {
+    if (profile && typeof profile.id === 'string') profileIds.push(profile.id);
+    const dials = Array.isArray(profile?.dials) ? profile.dials : [];
+    for (const dial of dials) {
+      if (dial && typeof dial.id === 'string') dialIds.push(dial.id);
+    }
+  }
+
+  const foreignProfileIds = new Set();
+  const foreignDialIds = new Set();
+
+  if (profileIds.length > 0) {
+    const [rows] = await conn.execute(
+      `SELECT id FROM profiles
+       WHERE id IN (${profileIds.map(() => '?').join(',')}) AND (user_id IS NULL OR user_id <> ?)`,
+      [...profileIds, userId]
+    );
+    for (const row of rows) foreignProfileIds.add(row.id);
+  }
+
+  if (dialIds.length > 0) {
+    const [rows] = await conn.execute(
+      `SELECT d.id FROM dials d
+       INNER JOIN profiles p ON p.id = d.profile_id
+       WHERE d.id IN (${dialIds.map(() => '?').join(',')}) AND (p.user_id IS NULL OR p.user_id <> ?)`,
+      [...dialIds, userId]
+    );
+    for (const row of rows) foreignDialIds.add(row.id);
+  }
+
+  return { foreignProfileIds, foreignDialIds };
+}
+
 // ─── Full-state sync — POST (full replace from extension) ────────────────────
 /**
  * Body: Array of profiles, each with an optional `dials` array.
@@ -228,9 +330,14 @@ app.post('/api/sync', async (req, res) => {
     return res.status(400).json({ error: 'Body must be an array or object with profiles[]' });
   }
 
+  const orphanIconPaths = [];
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
+
+    // IDs come from the client, so any that already belong to another user
+    // must be skipped — otherwise an upsert would move that user's rows here.
+    const { foreignProfileIds, foreignDialIds } = await findForeignIds(conn, userId, profilesPayload);
 
     const incomingProfileIds = [];
     const incomingDialIds    = [];
@@ -238,6 +345,7 @@ app.post('/api/sync', async (req, res) => {
     for (const profile of profilesPayload) {
       if (!profile.id || typeof profile.id !== 'string') continue;
       if (!profile.name || typeof profile.name !== 'string') continue;
+      if (foreignProfileIds.has(profile.id)) continue;
 
       incomingProfileIds.push(profile.id);
 
@@ -257,12 +365,11 @@ app.post('/api/sync', async (req, res) => {
       }
       const profilePropertiesJson = JSON.stringify(profileProperties);
 
-      // Upsert profile
+      // Upsert profile (an update never changes who owns it)
       await conn.execute(
         `INSERT INTO profiles (id, user_id, name, position, properties_json)
          VALUES (?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
-           user_id = VALUES(user_id),
            name = VALUES(name),
            position = VALUES(position),
            properties_json = VALUES(properties_json)`,
@@ -273,6 +380,7 @@ app.post('/api/sync', async (req, res) => {
       for (const dial of dials) {
         if (!dial.id || typeof dial.id !== 'string') continue;
         if (!dial.url || typeof dial.url !== 'string') continue;
+        if (foreignDialIds.has(dial.id)) continue;
 
         // Basic URL validation
         let cleanUrl;
@@ -305,15 +413,16 @@ app.post('/api/sync', async (req, res) => {
         }
         const settingsJson = JSON.stringify(settingsObj);
 
+        // icon_path is only ever set by the icon upload route, never by sync:
+        // a client-chosen path could point at (and later delete) another user's file.
         await conn.execute(
-          `INSERT INTO dials (id, profile_id, title, url, position, icon_path, settings_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO dials (id, profile_id, title, url, position, settings_json)
+           VALUES (?, ?, ?, ?, ?, ?)
            ON DUPLICATE KEY UPDATE
              profile_id = VALUES(profile_id),
              title      = VALUES(title),
              url        = VALUES(url),
              position   = VALUES(position),
-             icon_path  = COALESCE(icon_path, VALUES(icon_path)),
              settings_json = VALUES(settings_json)`,
           [
             dial.id,
@@ -321,63 +430,31 @@ app.post('/api/sync', async (req, res) => {
             (dial.title ?? '').toString().trim().slice(0, 200),
             cleanUrl,
             Number(dial.position) || 0,
-            dial.icon_path ?? null,
             settingsJson,
           ]
         );
       }
     }
 
-    // Delete dials not in the incoming payload (and clean up their icon files)
-    if (incomingDialIds.length > 0) {
-      const placeholders = incomingDialIds.map(() => '?').join(',');
-      const [orphanDials] = await conn.execute(
-        `SELECT d.id, d.icon_path
-         FROM dials d
-         INNER JOIN profiles p ON p.id = d.profile_id
-         WHERE p.user_id = ? AND d.id NOT IN (${placeholders})`,
-        [userId, ...incomingDialIds]
-      );
-      for (const d of orphanDials) {
-        if (d.icon_path) {
-          const fs   = require('fs');
-          const path = require('path');
-          const full = path.join(__dirname, 'uploads', path.basename(d.icon_path));
-          fs.unlink(full, () => {});
-        }
-      }
-      await conn.execute(
-        `DELETE d
-         FROM dials d
-         INNER JOIN profiles p ON p.id = d.profile_id
-         WHERE p.user_id = ? AND d.id NOT IN (${placeholders})`,
-        [userId, ...incomingDialIds]
-      );
-    } else {
-      // No dials at all — delete everything
-      const [allDials] = await conn.execute(
-        `SELECT d.id, d.icon_path
-         FROM dials d
-         INNER JOIN profiles p ON p.id = d.profile_id
-         WHERE p.user_id = ?`,
-        [userId]
-      );
-      for (const d of allDials) {
-        if (d.icon_path) {
-          const fs   = require('fs');
-          const path = require('path');
-          const full = path.join(__dirname, 'uploads', path.basename(d.icon_path));
-          fs.unlink(full, () => {});
-        }
-      }
-      await conn.execute(
-        `DELETE d
-         FROM dials d
-         INNER JOIN profiles p ON p.id = d.profile_id
-         WHERE p.user_id = ?`,
-        [userId]
-      );
-    }
+    // Delete this user's dials not in the incoming payload (icon files go after commit)
+    const keepDialsClause = incomingDialIds.length > 0
+      ? ` AND d.id NOT IN (${incomingDialIds.map(() => '?').join(',')})`
+      : '';
+    const [orphanDials] = await conn.execute(
+      `SELECT d.id, d.icon_path
+       FROM dials d
+       INNER JOIN profiles p ON p.id = d.profile_id
+       WHERE p.user_id = ?${keepDialsClause}`,
+      [userId, ...incomingDialIds]
+    );
+    await conn.execute(
+      `DELETE d
+       FROM dials d
+       INNER JOIN profiles p ON p.id = d.profile_id
+       WHERE p.user_id = ?${keepDialsClause}`,
+      [userId, ...incomingDialIds]
+    );
+    orphanIconPaths.push(...orphanDials.map(d => d.icon_path).filter(Boolean));
 
     // Delete profiles not in the incoming payload
     if (incomingProfileIds.length > 0) {
@@ -398,6 +475,7 @@ app.post('/api/sync', async (req, res) => {
     }
 
     await conn.commit();
+    for (const iconPath of orphanIconPaths) safeDeleteUpload(iconPath);
     res.status(204).end();
   } catch (err) {
     await conn.rollback();
@@ -671,7 +749,7 @@ async function seedInitialUser() {
     }
     await db.execute(
       'INSERT INTO users (id, username, password_hash, is_active, is_admin) VALUES (?, ?, ?, 1, 1)',
-      [uuidv4(), username, hashPassword(password)]
+      [uuidv4(), username, await hashPassword(password)]
     );
     console.log(`Seeded default sync user (admin): ${username}`);
   } catch (err) {
@@ -701,6 +779,9 @@ let serverInstance = null;
 function validateRuntimeConfig() {
   if (!Number.isInteger(PORT) || PORT <= 0 || PORT > 65535) {
     throw new Error('PORT must be an integer between 1 and 65535');
+  }
+  if (process.env.SMTP_HOST && process.env.SMTP_FROM && !(process.env.PUBLIC_URL || '').trim()) {
+    console.warn('WARNING: SMTP is configured but PUBLIC_URL is not set — password-reset emails will not be sent until PUBLIC_URL is set.');
   }
 }
 
