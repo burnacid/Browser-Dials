@@ -3,6 +3,8 @@
    Loaded before each page's own stylesheet — plain CSS custom properties,
    no build step. */
 :root {
+  color-scheme: light dark;
+  accent-color: var(--accent);
   /* Neutrals */
   --bg: #edf4ff;
   --surface: #ffffffc9;
@@ -52,8 +54,11 @@
     'Segoe UI', Roboto, 'Aptos', sans-serif;
 }
 
+/* Dark theme: follows the OS unless the user forced light in Settings, or
+   forced on via <html data-theme="dark"> (see theme.js). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --bg: #0a1020;
     --surface: #151c31cc;
     --surface-2: #1d2740;
@@ -65,6 +70,24 @@
     --shadow-md: 0 12px 30px rgba(0, 0, 0, .48);
     --shadow-lg: 0 24px 60px rgba(0, 0, 0, .55);
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0a1020;
+  --surface: #151c31cc;
+  --surface-2: #1d2740;
+  --surface-solid: #151c31;
+  --border: #30415f;
+  --text: #f9fafb;
+  --text-muted: #9fb0c7;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, .3);
+  --shadow-md: 0 12px 30px rgba(0, 0, 0, .48);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, .55);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
 /* Shared icon sprite usage: <svg class="icon"><use href="icons/ui-sprite.svg#name" /></svg> */

@@ -3211,7 +3211,7 @@ document.getElementById('modal-icon-input').addEventListener('change', e => {
   const file = e.target.files?.[0];
   if (!file) return;
   if (file.size > 1024 * 1024) {
-    alert('Icon file is too large. Maximum size is 1 MB.');
+    showToast('Icon file is too large. Maximum size is 1 MB.', 'err');
     e.target.value = '';
     return;
   }

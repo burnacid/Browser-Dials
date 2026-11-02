@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Browser Dials",
   "version": "1.1.2",
-  "description": "Local-only speed-dial new tab with profiles.",
+  "description": "Speed-dial new tab with profiles. Works fully offline, with optional sync to your own server.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",

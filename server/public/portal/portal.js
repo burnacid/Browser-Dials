@@ -154,6 +154,9 @@ function setAuthMode(mode) {
   document.getElementById('auth-register-hint').hidden = !registrationOpen || mode !== 'login';
   document.getElementById('auth-back-to-login-hint').hidden = mode !== 'register';
   document.getElementById('auth-forgot-hint').hidden = mode !== 'login';
+  document.getElementById('auth-password-hint').hidden = mode !== 'register';
+  // Lets password managers offer to generate/save a new password on sign-up.
+  document.getElementById('auth-password').autocomplete = mode === 'register' ? 'new-password' : 'current-password';
   setAuthStatus('', 'ok');
 }
 
@@ -230,6 +233,10 @@ function initAuthForm() {
       setAuthStatus(authMode === 'register'
         ? 'Username, email, and password are all required.'
         : 'Username and password are both required.', 'err');
+      return;
+    }
+    if (authMode === 'register' && password.length < 8) {
+      setAuthStatus('Password must be at least 8 characters.', 'err');
       return;
     }
 
@@ -453,9 +460,12 @@ function initAccountActions() {
       statusEl.className = 'status--err';
       return;
     }
-    if (!confirm('Delete your account permanently? This removes all your profiles and dials.')) {
-      return;
-    }
+    const confirmed = await PortalUI.confirmDialog({
+      title: 'Delete your account?',
+      message: 'This permanently removes your account and all your profiles and dials. It cannot be undone.',
+      confirmLabel: 'Delete my account',
+    });
+    if (!confirmed) return;
     const resp = await portalFetch('/api/auth/me', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
@@ -628,7 +638,12 @@ async function loadAdminUsers() {
       deleteBtn.type = 'button';
       deleteBtn.textContent = 'Delete';
       deleteBtn.addEventListener('click', async () => {
-        if (!confirm(`Delete user "${user.username}"? This removes all their data.`)) return;
+        const confirmed = await PortalUI.confirmDialog({
+          title: `Delete user "${user.username}"?`,
+          message: 'This permanently removes the account and all of its profiles and dials.',
+          confirmLabel: 'Delete user',
+        });
+        if (!confirmed) return;
         await portalFetch(`/api/admin/users/${user.id}`, { method: 'DELETE' });
         await loadAdminUsers();
       });

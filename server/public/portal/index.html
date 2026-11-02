@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Browser Dials — Account Portal</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="portal.css" />
 </head>
 <body>
@@ -25,7 +26,7 @@
 
   <main id="app">
     <!-- ── Logged-out: single login screen, register link shown only if open ── -->
-    <section id="view-auth" class="card card--auth">
+    <section id="view-auth" class="card card--auth" data-submit="btn-auth-submit">
       <h2 id="auth-heading">Log in</h2>
 
       <div class="field">
@@ -40,7 +41,8 @@
 
       <div class="field">
         <label for="auth-password">Password</label>
-        <input id="auth-password" type="password" placeholder="Password" maxlength="200" autocomplete="current-password" />
+        <input id="auth-password" type="password" placeholder="Password" maxlength="200" autocomplete="current-password" aria-describedby="auth-password-hint" />
+        <span id="auth-password-hint" class="field-hint" hidden>At least 8 characters.</span>
       </div>
 
       <div class="field-row">
@@ -60,7 +62,7 @@
     </section>
 
     <!-- ── Forgot password ──────────────────────────────────────────────── -->
-    <section id="view-forgot" class="card card--auth" hidden>
+    <section id="view-forgot" class="card card--auth" data-submit="btn-forgot-submit" hidden>
       <h2>Reset your password</h2>
       <p class="section-hint">Enter your account email and we'll send a reset link if it matches an account.</p>
 
@@ -91,6 +93,7 @@
       <div id="account-summary" class="stat-grid"></div>
 
       <h3>Email</h3>
+      <div data-submit="btn-update-email">
       <div class="field">
         <label for="account-email">Email</label>
         <input id="account-email" type="email" placeholder="you@example.com" maxlength="255" autocomplete="email" />
@@ -99,15 +102,18 @@
         <button id="btn-update-email" class="btn-secondary" type="button">Save Email</button>
         <span id="account-email-status" aria-live="polite"></span>
       </div>
+      </div>
 
       <h3>Change password</h3>
+      <div data-submit="btn-change-password">
       <div class="field">
         <label for="account-current-password">Current password</label>
         <input id="account-current-password" type="password" maxlength="200" autocomplete="current-password" />
       </div>
       <div class="field">
         <label for="account-new-password">New password</label>
-        <input id="account-new-password" type="password" maxlength="200" autocomplete="new-password" />
+        <input id="account-new-password" type="password" maxlength="200" autocomplete="new-password" aria-describedby="account-new-password-hint" />
+        <span id="account-new-password-hint" class="field-hint">At least 8 characters. You'll stay logged in here; other devices are logged out.</span>
       </div>
       <div class="field">
         <label for="account-confirm-password">Confirm new password</label>
@@ -116,6 +122,7 @@
       <div class="field-row">
         <button id="btn-change-password" class="btn-secondary" type="button">Change Password</button>
         <span id="account-password-status" aria-live="polite"></span>
+      </div>
       </div>
 
       <h3>Active sessions</h3>
@@ -159,6 +166,7 @@
       <span id="admin-registration-status" aria-live="polite" class="section-hint"></span>
 
       <h3>Users</h3>
+      <div class="table-scroll">
       <table id="admin-users-table" class="data-table">
         <thead>
           <tr>
@@ -174,9 +182,11 @@
         </thead>
         <tbody id="admin-users-body"></tbody>
       </table>
+      </div>
     </section>
   </main>
 
+  <script src="ui.js"></script>
   <script src="portal.js"></script>
 </body>
 </html>

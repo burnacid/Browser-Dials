@@ -1231,19 +1231,31 @@ async function showProfileEditDialog(profile) {
 }
 
 async function showProfileDeleteDialog(profile) {
+  const dialCount = (profile?.dials || []).length;
+  return showConfirmDialog({
+    title: 'Delete Profile',
+    message: `Delete profile "${profile.name}" and ${dialCount} dial${dialCount === 1 ? '' : 's'}? This cannot be undone from Settings.`,
+    confirmLabel: 'Delete profile',
+  });
+}
+
+/** Styled replacement for window.confirm(), built on the delete-profile modal. */
+async function showConfirmDialog({ title, message, confirmLabel = 'Confirm' }) {
   return new Promise(resolve => {
     const modal = document.getElementById('profile-delete-modal');
+    const titleEl = document.getElementById('profile-delete-title');
     const description = document.getElementById('profile-delete-description');
     const cancelBtn = document.getElementById('btn-profile-delete-cancel');
     const confirmBtn = document.getElementById('btn-profile-delete-confirm');
 
-    if (!modal || !description || !cancelBtn || !confirmBtn) {
+    if (!modal || !titleEl || !description || !cancelBtn || !confirmBtn) {
       resolve(false);
       return;
     }
 
-    const dialCount = (profile?.dials || []).length;
-    description.textContent = `Delete profile "${profile.name}" and ${dialCount} dial${dialCount === 1 ? '' : 's'}? This cannot be undone from Settings.`;
+    titleEl.textContent = title;
+    description.textContent = message;
+    confirmBtn.textContent = confirmLabel;
 
     const handleClose = shouldDelete => {
       modal.classList.add('modal--hidden');
@@ -1252,7 +1264,7 @@ async function showProfileDeleteDialog(profile) {
       modal.removeEventListener('keydown', handleKeydown);
       modal.removeEventListener('click', handleBackdropClick);
       releaseModalFocusTrap('profile-delete-modal', true);
-      announceA11y('Delete profile dialog closed');
+      announceA11y(`${title} dialog closed`);
       resolve(shouldDelete);
     };
 
@@ -1272,7 +1284,9 @@ async function showProfileDeleteDialog(profile) {
       if (event.key === 'Enter') {
         const target = event.target;
         const tag = target instanceof HTMLElement ? target.tagName : '';
-        if (tag !== 'TEXTAREA') {
+        // Focused buttons handle Enter themselves; otherwise Enter on the
+        // (default-focused) Cancel button would confirm the delete.
+        if (tag !== 'TEXTAREA' && tag !== 'BUTTON') {
           event.preventDefault();
           handleConfirm();
         }
@@ -1285,7 +1299,7 @@ async function showProfileDeleteDialog(profile) {
     modal.addEventListener('click', handleBackdropClick);
     modal.classList.remove('modal--hidden');
     activateModalFocusTrap('profile-delete-modal', '#btn-profile-delete-cancel');
-    announceA11y('Delete profile dialog opened');
+    announceA11y(`${title} dialog opened`);
   });
 }
 
@@ -1325,7 +1339,12 @@ async function addProfile() {
 }
 
 async function clearLocal() {
-  if (!confirm('Clear all locally cached dial data from this browser?')) return;
+  const confirmed = await showConfirmDialog({
+    title: 'Clear local data',
+    message: 'Clear all locally cached dial data from this browser? Export a backup first if you might need it.',
+    confirmLabel: 'Clear data',
+  });
+  if (!confirmed) return;
   await chrome.storage.local.remove([STORAGE_KEY_STATE, STORAGE_KEY_ACTIVE]);
   state = { profiles: [] };
   activeProfileId = null;
@@ -1684,6 +1703,17 @@ function normalizeState(raw) {
 }
 
 // ─── Preferences ─────────────────────────────────────────────────────────────
+const STORAGE_KEY_UI_THEME = 'ui_theme'; // read by theme.js on every page
+
+(async () => {
+  const select = document.getElementById('pref-theme');
+  const stored = await chrome.storage.local.get(STORAGE_KEY_UI_THEME);
+  select.value = ['light', 'dark'].includes(stored[STORAGE_KEY_UI_THEME]) ? stored[STORAGE_KEY_UI_THEME] : 'system';
+  select.addEventListener('change', async e => {
+    await chrome.storage.local.set({ [STORAGE_KEY_UI_THEME]: e.target.value });
+  });
+})();
+
 document.getElementById('pref-new-tab').addEventListener('change', async e => {
   await chrome.storage.local.set({ [STORAGE_KEY_OPEN_IN_TAB]: e.target.checked });
 });

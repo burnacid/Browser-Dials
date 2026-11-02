@@ -33,6 +33,11 @@ document.addEventListener('DOMContentLoaded', () => {
       statusEl.className = 'status--err';
       return;
     }
+    if (newPassword.length < 8) {
+      statusEl.textContent = 'Password must be at least 8 characters.';
+      statusEl.className = 'status--err';
+      return;
+    }
     if (newPassword !== confirmPassword) {
       statusEl.textContent = 'Passwords do not match.';
       statusEl.className = 'status--err';
