@@ -15,3 +15,11 @@ coverage
 dist
 build
 *.log
+
+# Nested copies (COPY server/ . would otherwise ship local installs and secrets)
+**/node_modules
+**/.env
+**/.env.*
+server/test
+server/uploads/*
+!server/uploads/.gitkeep
