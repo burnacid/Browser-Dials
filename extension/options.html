@@ -20,310 +20,381 @@
         </div>
       </div>
       <div class="page-header__actions">
-        <button id="btn-open-help" class="btn-secondary page-header__help" type="button">Help</button>
-        <button id="btn-back-newtab" class="btn-secondary page-header__back" type="button" hidden>Back to New Tab</button>
+        <button id="btn-back-newtab" class="btn-ghost page-header__back" type="button" hidden>&larr; New Tab</button>
+        <button id="btn-open-help" class="btn-ghost page-header__help" type="button">Help</button>
       </div>
     </header>
 
     <nav class="settings-tabs" role="tablist" aria-label="Settings sections">
-      <button class="settings-tab" role="tab" type="button" id="settings-tab-account-sync" data-settings-tab="account-sync" aria-selected="true" aria-controls="settings-group-account-sync">Account &amp; Sync</button>
-      <button class="settings-tab" role="tab" type="button" id="settings-tab-appearance" data-settings-tab="appearance" aria-selected="false" aria-controls="settings-group-appearance">Appearance</button>
-      <button class="settings-tab" role="tab" type="button" id="settings-tab-profiles" data-settings-tab="profiles" aria-selected="false" aria-controls="settings-group-profiles">Profiles</button>
-      <button class="settings-tab" role="tab" type="button" id="settings-tab-data-safety" data-settings-tab="data-safety" aria-selected="false" aria-controls="settings-group-data-safety">Data &amp; Safety</button>
+      <button class="settings-tab" role="tab" type="button" id="settings-tab-general" data-settings-tab="general" aria-selected="true" aria-controls="settings-group-general">
+        <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        <span>General</span>
+      </button>
+      <button class="settings-tab" role="tab" type="button" id="settings-tab-appearance" data-settings-tab="appearance" aria-selected="false" aria-controls="settings-group-appearance">
+        <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.2-1.8-.5-1.1.2-2.2 1.4-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg>
+        <span>Appearance</span>
+      </button>
+      <button class="settings-tab" role="tab" type="button" id="settings-tab-profiles" data-settings-tab="profiles" aria-selected="false" aria-controls="settings-group-profiles">
+        <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>
+        <span>Profiles</span>
+      </button>
+      <button class="settings-tab" role="tab" type="button" id="settings-tab-sync" data-settings-tab="sync" aria-selected="false" aria-controls="settings-group-sync">
+        <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12A8 8 0 0 1 18.3 7.1"/><path d="M18.5 3v4.3h-4.3M5.5 21v-4.3h4.3"/></svg>
+        <span>Sync</span>
+      </button>
+      <button class="settings-tab" role="tab" type="button" id="settings-tab-backup" data-settings-tab="backup" aria-selected="false" aria-controls="settings-group-backup">
+        <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg>
+        <span>Backup</span>
+      </button>
     </nav>
 
-    <!-- ── Sync Mode ───────────────────────────────────────────────────── -->
-    <div id="settings-group-account-sync" class="settings-group" role="tabpanel" aria-labelledby="settings-tab-account-sync">
-    <section class="card" id="section-sync">
-      <h2>Storage Mode</h2>
-      <p class="section-hint">Choose between local-only storage or syncing with your self-hosted server.</p>
-      <p class="section-hint">Server sync currently syncs profiles and dial links. Folder contents remain local.</p>
+    <!-- ── General ──────────────────────────────────────────────────────── -->
+    <div id="settings-group-general" class="settings-group" role="tabpanel" aria-labelledby="settings-tab-general">
+      <section class="card" id="section-prefs">
+        <h2 class="card__title">New Tab</h2>
 
-      <div id="sync-health" class="sync-health" aria-live="polite">
-        <div class="sync-health__row">
-          <span class="sync-health__label">Mode</span>
-          <strong id="sync-health-mode" class="sync-health__value">Local only</strong>
-        </div>
-        <div class="sync-health__row">
-          <span class="sync-health__label">Connection</span>
-          <strong id="sync-health-connection" class="sync-health__value">Not connected</strong>
-        </div>
-        <div class="sync-health__row">
-          <span class="sync-health__label">Config</span>
-          <strong id="sync-health-config" class="sync-health__value">Not required</strong>
-        </div>
-        <div class="sync-health__row">
-          <span class="sync-health__label">Last sync</span>
-          <strong id="sync-health-last-sync" class="sync-health__value">Never</strong>
-        </div>
-      </div>
+        <label class="setting-row">
+          <span class="setting-row__text">
+            <span class="setting-row__label">Open dials in a new tab</span>
+            <span class="setting-row__hint">Keep the New Tab page open when you click a dial.</span>
+          </span>
+          <input id="pref-new-tab" type="checkbox" class="switch" />
+        </label>
 
-      <div class="field">
-        <label for="sync-mode">Mode</label>
-        <select id="sync-mode">
-          <option value="local">Local only</option>
-          <option value="server">Sync to server</option>
-        </select>
-      </div>
+        <label class="setting-row">
+          <span class="setting-row__text">
+            <span class="setting-row__label">Search bar</span>
+            <span class="setting-row__hint">Show a search box above your dials.</span>
+          </span>
+          <input id="pref-search-enabled" type="checkbox" class="switch" />
+        </label>
 
-      <div id="sync-server-fields">
-        <div class="field" id="sync-server-url-row">
-          <label for="sync-server-url">Server URL</label>
-          <input id="sync-server-url" type="url" placeholder="http://localhost:3737" maxlength="500" />
-        </div>
-
-        <div class="field" id="sync-auth-view-row">
-          <label for="sync-auth-view">Account action</label>
-          <select id="sync-auth-view">
-            <option value="login">Logon</option>
-            <option value="register">Create user</option>
+        <div class="setting-row">
+          <span class="setting-row__text">
+            <label class="setting-row__label" for="pref-search-engine">Search engine</label>
+            <span class="setting-row__hint">Used by the New Tab search bar.</span>
+          </span>
+          <select id="pref-search-engine" class="setting-row__control">
+            <option value="google">Google</option>
+            <option value="bing">Bing</option>
+            <option value="duckduckgo">DuckDuckGo</option>
+            <option value="brave">Brave Search</option>
           </select>
         </div>
+      </section>
+    </div>
 
-        <div class="field-row" id="sync-login-state-row">
-          <span id="sync-login-state" aria-live="polite"></span>
-          <button id="btn-sync-password-toggle" class="btn-secondary" type="button">Change Password</button>
-          <button id="btn-sync-logout" class="btn-secondary" type="button">Log out</button>
+    <!-- ── Appearance ───────────────────────────────────────────────────── -->
+    <div id="settings-group-appearance" class="settings-group" role="tabpanel" aria-labelledby="settings-tab-appearance" hidden>
+      <section class="card">
+        <h2 class="card__title">Theme</h2>
+        <div class="setting-row">
+          <span class="setting-row__text">
+            <label class="setting-row__label" for="pref-theme">Colour scheme</label>
+            <span class="setting-row__hint">Applies to the New Tab page, Settings and the toolbar popup on this device.</span>
+          </span>
+          <select id="pref-theme" class="setting-row__control" data-segmented>
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 class="card__title">Dials</h2>
+        <div class="setting-row setting-row--stacked">
+          <span class="setting-row__text">
+            <label class="setting-row__label" for="pref-dial-icon-size">Icon size</label>
+            <span class="setting-row__value" id="pref-dial-icon-size-value">52px</span>
+          </span>
+          <input id="pref-dial-icon-size" type="range" min="32" max="96" step="2" value="52" />
+        </div>
+        <div class="setting-row setting-row--stacked">
+          <span class="setting-row__text">
+            <label class="setting-row__label" for="pref-dial-opacity">Card opacity</label>
+            <span class="setting-row__value" id="pref-dial-opacity-value">0.90</span>
+          </span>
+          <input id="pref-dial-opacity" type="range" min="0.40" max="1" step="0.05" value="0.90" />
+          <span class="setting-row__hint">Lower values let more of the background show through.</span>
+        </div>
+      </section>
+
+      <section class="card" id="section-splash">
+        <h2 class="card__title">Background</h2>
+
+        <label class="setting-row">
+          <span class="setting-row__text">
+            <span class="setting-row__label">Background image</span>
+            <span class="setting-row__hint">Show an image behind your dials on the New Tab page.</span>
+          </span>
+          <input id="pref-splash-enabled" type="checkbox" class="switch" />
+        </label>
+
+        <div class="setting-row setting-row--stacked">
+          <span class="setting-row__text">
+            <label class="setting-row__label" for="splash-opacity">Image opacity</label>
+            <span class="setting-row__value" id="splash-opacity-value">1.00</span>
+          </span>
+          <input id="splash-opacity" type="range" min="0" max="1" step="0.05" value="1" />
         </div>
 
-        <div id="sync-password-change-section">
+        <label class="setting-row">
+          <span class="setting-row__text">
+            <span class="setting-row__label">Random photo from the web</span>
+            <span class="setting-row__hint">Use a public photo service instead of your own image.</span>
+          </span>
+          <input id="pref-splash-public" type="checkbox" class="switch" />
+        </label>
+
+        <div class="subsection" id="splash-public-options">
+          <div class="setting-row">
+            <span class="setting-row__text">
+              <label class="setting-row__label" for="splash-provider">Photo service</label>
+            </span>
+            <select id="splash-provider" class="setting-row__control">
+              <option value="picsum">Picsum (random photos)</option>
+              <option value="unsplash">Unsplash (needs an API key)</option>
+            </select>
+          </div>
+
+          <div class="setting-row" id="splash-unsplash-key-field">
+            <span class="setting-row__text">
+              <label class="setting-row__label" for="splash-unsplash-key">Unsplash access key</label>
+            </span>
+            <input id="splash-unsplash-key" class="setting-row__control" type="password" placeholder="Paste access key" maxlength="128" autocomplete="off" />
+          </div>
+
+          <div class="setting-row">
+            <span class="setting-row__text">
+              <label class="setting-row__label" for="splash-query">Topic</label>
+              <span class="setting-row__hint">Optional, e.g. nature, mountains, minimal.</span>
+            </span>
+            <input id="splash-query" class="setting-row__control" type="text" placeholder="Any" maxlength="120" />
+          </div>
+        </div>
+
+        <img id="splash-preview" class="splash-preview hidden" alt="Background preview" />
+
+        <div class="card__actions">
+          <span id="splash-status" aria-live="polite"></span>
+          <button id="btn-splash-upload" class="btn-secondary" type="button">Upload image</button>
+          <button id="btn-splash-clear" class="btn-ghost" type="button">Remove image</button>
+          <button id="btn-splash-refresh" class="btn-secondary" type="button">New photo</button>
+          <button id="btn-splash-save" class="btn-primary" type="button">Apply</button>
+          <input id="splash-file" type="file" accept="image/*" hidden />
+        </div>
+      </section>
+    </div>
+
+    <!-- ── Profiles ─────────────────────────────────────────────────────── -->
+    <div id="settings-group-profiles" class="settings-group" role="tabpanel" aria-labelledby="settings-tab-profiles" hidden>
+      <section class="card" id="section-profiles">
+        <div class="card__header">
+          <h2 class="card__title">Profiles</h2>
+          <p class="section-hint">Each profile has its own set of dials. Deleting a profile removes its dials.</p>
+        </div>
+
+        <ul id="profile-list" class="item-list"></ul>
+
+        <div class="inline-form">
+          <input id="new-profile-name" type="text" placeholder="New profile name" maxlength="100" aria-label="New profile name" />
+          <button id="btn-add-profile" class="btn-primary" type="button">Add profile</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- ── Sync ─────────────────────────────────────────────────────────── -->
+    <div id="settings-group-sync" class="settings-group" role="tabpanel" aria-labelledby="settings-tab-sync" hidden>
+      <section class="card" id="section-sync">
+        <div class="card__header">
+          <h2 class="card__title">Storage</h2>
+          <p class="section-hint">Keep dials in this browser only, or sync profiles and dial links through your own server. Folder contents stay local.</p>
+        </div>
+
+        <select id="sync-mode" data-segmented data-segmented-wide aria-label="Storage mode">
+          <option value="local">This browser only</option>
+          <option value="server">Sync with my server</option>
+        </select>
+
+        <div id="sync-health" class="sync-health" aria-live="polite">
+          <div class="sync-health__row">
+            <span class="sync-health__label">Mode</span>
+            <strong id="sync-health-mode" class="sync-health__value">Local only</strong>
+          </div>
+          <div class="sync-health__row">
+            <span class="sync-health__label">Connection</span>
+            <strong id="sync-health-connection" class="sync-health__value">Not connected</strong>
+          </div>
+          <div class="sync-health__row">
+            <span class="sync-health__label">Setup</span>
+            <strong id="sync-health-config" class="sync-health__value">Not required</strong>
+          </div>
+          <div class="sync-health__row">
+            <span class="sync-health__label">Last sync</span>
+            <strong id="sync-health-last-sync" class="sync-health__value">Never</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="sync-server-fields">
+        <h2 class="card__title">Server account</h2>
+
+        <div class="field" id="sync-server-url-row">
+          <label for="sync-server-url">Server URL</label>
+          <input id="sync-server-url" type="url" placeholder="https://dials.example.com" maxlength="500" />
+        </div>
+
+        <div class="account-row" id="sync-login-state-row">
+          <span class="account-row__avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+          </span>
+          <span id="sync-login-state" class="account-row__name" aria-live="polite"></span>
+          <button id="btn-sync-password-toggle" class="btn-ghost btn-sm" type="button">Change password</button>
+          <button id="btn-sync-logout" class="btn-secondary btn-sm" type="button">Log out</button>
+        </div>
+
+        <div id="sync-password-change-section" class="subsection">
           <div class="field">
             <label for="sync-current-password">Current password</label>
-            <input id="sync-current-password" type="password" placeholder="Current password" maxlength="200" autocomplete="off" />
+            <input id="sync-current-password" type="password" maxlength="200" autocomplete="off" />
           </div>
           <div class="field">
             <label for="sync-new-password">New password</label>
-            <input id="sync-new-password" type="password" placeholder="New password (8+ chars)" maxlength="200" autocomplete="off" />
+            <input id="sync-new-password" type="password" placeholder="At least 8 characters" maxlength="200" autocomplete="off" />
           </div>
           <div class="field">
             <label for="sync-confirm-password">Confirm new password</label>
-            <input id="sync-confirm-password" type="password" placeholder="Confirm new password" maxlength="200" autocomplete="off" />
+            <input id="sync-confirm-password" type="password" maxlength="200" autocomplete="off" />
           </div>
-          <div class="field-row">
-            <button id="btn-sync-change-password" class="btn-secondary" type="button">Change Password</button>
-            <button id="btn-sync-password-cancel" class="btn-secondary" type="button">Cancel</button>
+          <div class="card__actions">
+            <button id="btn-sync-password-cancel" class="btn-ghost" type="button">Cancel</button>
+            <button id="btn-sync-change-password" class="btn-primary" type="button">Change password</button>
           </div>
         </div>
 
+        <div id="sync-auth-view-row">
+          <select id="sync-auth-view" data-segmented aria-label="Account action">
+            <option value="login">Sign in</option>
+            <option value="register">Create account</option>
+          </select>
+        </div>
+
         <div id="sync-login-section">
-          <div class="field">
-            <label for="sync-username">Sync username</label>
-            <input id="sync-username" type="text" placeholder="e.g. alice" maxlength="100" />
+          <div class="field-grid">
+            <div class="field">
+              <label for="sync-username">Username</label>
+              <input id="sync-username" type="text" placeholder="e.g. alice" maxlength="100" autocomplete="username" />
+            </div>
+            <div class="field">
+              <label for="sync-password">Password</label>
+              <input id="sync-password" type="password" maxlength="200" autocomplete="current-password" />
+            </div>
           </div>
 
-          <div class="field">
-            <label for="sync-password">Sync password</label>
-            <input id="sync-password" type="password" placeholder="User password" maxlength="200" />
+          <div id="sync-mfa-section" class="subsection subsection--accent" hidden>
+            <p class="section-hint" id="sync-mfa-intro">Enter the 6-digit code from your authenticator app.</p>
+            <div class="inline-form">
+              <input id="sync-mfa-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="32" placeholder="123456 or a recovery code" aria-label="Two-factor code" />
+              <button id="btn-sync-mfa-cancel" class="btn-ghost" type="button">Cancel</button>
+              <button id="btn-sync-mfa-verify" class="btn-primary" type="button">Verify</button>
+            </div>
           </div>
 
-          <div class="field-row" id="sync-login-actions-row">
-            <button id="btn-sync-save" class="btn-secondary">Save Sync Settings</button>
-            <button id="btn-sync-test" class="btn-secondary">Test Connection</button>
-            <button id="btn-sync-browser-login" class="btn-secondary" type="button">Sign in via browser</button>
+          <div class="card__actions" id="sync-login-actions-row">
+            <button id="btn-sync-test" class="btn-ghost" type="button">Test connection</button>
+            <button id="btn-sync-browser-login" class="btn-secondary" type="button">
+              <svg class="btn-icon-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.2-8.2M16 7l2 2M18.5 4.5l2 2"/></svg>
+              Sign in via browser
+            </button>
+            <button id="btn-sync-save" class="btn-primary" type="button">Sign in</button>
           </div>
           <p class="section-hint" id="sync-browser-login-hint">
-            Use a passkey? <em>Sign in via browser</em> opens your server's account portal in a new tab;
-            approve the sign-in there and this page logs in automatically.
+            Using a passkey? <em>Sign in via browser</em> opens your server's account portal in a new tab;
+            approve the sign-in there and this page signs in automatically.
           </p>
-
-          <div id="sync-mfa-section" hidden>
-            <p class="section-hint" id="sync-mfa-intro">Enter the 6-digit code from your authenticator app.</p>
-            <div class="field">
-              <label for="sync-mfa-code">Two-factor code</label>
-              <input id="sync-mfa-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="32" placeholder="123456 or a recovery code" />
-            </div>
-            <div class="field-row">
-              <button id="btn-sync-mfa-verify" class="btn-secondary" type="button">Verify</button>
-              <button id="btn-sync-mfa-cancel" class="btn-secondary" type="button">Cancel</button>
-            </div>
-          </div>
           <p class="section-hint" hidden>
-            <a id="link-forgot-password" href="#" target="_blank" rel="noopener noreferrer">Forgot your password? Manage it from the account portal &rarr;</a>
+            <a id="link-forgot-password" href="#" target="_blank" rel="noopener noreferrer">Forgot your password? Reset it in the account portal &rarr;</a>
           </p>
         </div>
 
         <div id="sync-register-section">
-          <div class="field">
-            <label for="register-username">Register new account</label>
-            <input id="register-username" type="text" placeholder="new username" maxlength="100" />
+          <div class="field-grid">
+            <div class="field">
+              <label for="register-username">Username</label>
+              <input id="register-username" type="text" placeholder="new username" maxlength="100" autocomplete="username" />
+            </div>
+            <div class="field">
+              <label for="register-email">Email</label>
+              <input id="register-email" type="email" placeholder="you@example.com" maxlength="255" autocomplete="email" />
+            </div>
           </div>
-
           <div class="field">
-            <label for="register-email">Email</label>
-            <input id="register-email" type="email" placeholder="you@example.com" maxlength="255" />
+            <label for="register-password">Password</label>
+            <input id="register-password" type="password" placeholder="At least 8 characters" maxlength="200" autocomplete="new-password" />
           </div>
-
-          <div class="field">
-            <input id="register-password" type="password" placeholder="new password" maxlength="200" />
-          </div>
-
-          <div class="field-row">
-            <button id="btn-register-account" class="btn-secondary">Register Account</button>
+          <div class="card__actions">
+            <button id="btn-register-account" class="btn-primary" type="button">Create account</button>
           </div>
         </div>
 
-        <div class="field-row" id="sync-status-row">
+        <div id="sync-status-row">
           <span id="sync-status" aria-live="polite"></span>
         </div>
         <div id="sync-guidance" class="sync-guidance" hidden>
           <span id="sync-guidance-text" class="field-hint">Sync action failed.</span>
           <button id="btn-sync-retry-last" class="btn-secondary btn-sm" type="button">Retry</button>
-          <button id="btn-sync-open-help" class="btn-secondary btn-sm" type="button">Help</button>
+          <button id="btn-sync-open-help" class="btn-ghost btn-sm" type="button">Help</button>
         </div>
 
-        <div class="field-row" id="sync-force-row">
-          <button id="btn-sync-force" class="btn-secondary" type="button">Force Sync Now</button>
+        <div class="card__footer" id="sync-force-row">
           <span id="sync-last-success" class="field-hint" aria-live="polite">Last sync: Never</span>
+          <span class="card__footer-actions">
+            <span id="sync-portal-row" hidden>
+              <a id="link-open-portal" class="btn-ghost btn-sm" href="#" target="_blank" rel="noopener noreferrer">Manage account &rarr;</a>
+            </span>
+            <button id="btn-sync-force" class="btn-secondary btn-sm" type="button">Sync now</button>
+          </span>
         </div>
+      </section>
+    </div>
 
-        <div class="field-row" id="sync-portal-row" hidden>
-          <a id="link-open-portal" class="btn-secondary" href="#" target="_blank" rel="noopener noreferrer">Manage account &amp; server &rarr;</a>
+    <!-- ── Backup ───────────────────────────────────────────────────────── -->
+    <div id="settings-group-backup" class="settings-group" role="tabpanel" aria-labelledby="settings-tab-backup" hidden>
+      <section class="card" id="section-backup">
+        <h2 class="card__title">Backup &amp; restore</h2>
+        <div class="setting-row">
+          <span class="setting-row__text">
+            <span class="setting-row__label">Export</span>
+            <span class="setting-row__hint">Download your profiles and dials as a JSON file.</span>
+          </span>
+          <button id="btn-export" class="btn-secondary" type="button">Export JSON</button>
         </div>
-      </div>
-    </section>
-    </div>
-
-    <!-- ── Preferences ──────────────────────────────────────────────────── -->
-    <div id="settings-group-appearance" class="settings-group" role="tabpanel" aria-labelledby="settings-tab-appearance" hidden>
-    <section class="card" id="section-prefs">
-      <h2>Preferences</h2>
-
-      <div class="field">
-        <label for="pref-theme">Theme</label>
-        <select id="pref-theme">
-          <option value="system">Match system</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
-        <span class="field-hint">Applies to the New Tab page, Settings and the toolbar popup on this device.</span>
-      </div>
-
-      <label class="toggle-row">
-        <input id="pref-new-tab" type="checkbox" />
-        <span class="toggle-label">Open dials in a new tab</span>
-      </label>
-
-      <label class="toggle-row">
-        <input id="pref-search-enabled" type="checkbox" />
-        <span class="toggle-label">Show search bar on New Tab</span>
-      </label>
-
-      <div class="field">
-        <label for="pref-search-engine">Default search engine</label>
-        <select id="pref-search-engine">
-          <option value="google">Google</option>
-          <option value="bing">Bing</option>
-          <option value="duckduckgo">DuckDuckGo</option>
-          <option value="brave">Brave Search</option>
-        </select>
-      </div>
-
-      <div class="field">
-        <label for="pref-dial-icon-size">Dial icon size: <span id="pref-dial-icon-size-value">52px</span></label>
-        <input id="pref-dial-icon-size" type="range" min="32" max="96" step="2" value="52" />
-        <span class="field-hint">Changes icon size for all dials on the New Tab page.</span>
-      </div>
-
-      <div class="field">
-        <label for="pref-dial-opacity">Dial transparency: <span id="pref-dial-opacity-value">0.90</span></label>
-        <input id="pref-dial-opacity" type="range" min="0.40" max="1" step="0.05" value="0.90" />
-        <span class="field-hint">Lower values make dial cards more transparent on the New Tab page.</span>
-      </div>
-
-      <label class="toggle-row">
-        <input id="pref-splash-enabled" type="checkbox" />
-        <span class="toggle-label">Enable splash background on New Tab</span>
-      </label>
-    </section>
-
-    <!-- ── Splash Background ─────────────────────────────────────────────── -->
-    <section class="card" id="section-splash">
-      <h2>Splash Background</h2>
-      <p class="section-hint">Use a local image or a public image service for the New Tab background.</p>
-
-      <label class="toggle-row">
-        <input id="pref-splash-public" type="checkbox" />
-        <span class="toggle-label">Use public splash service</span>
-      </label>
-
-      <div class="field">
-        <label for="splash-provider">Public provider</label>
-        <select id="splash-provider">
-          <option value="picsum">Picsum (random photos)</option>
-          <option value="unsplash">Unsplash Random API (requires key)</option>
-        </select>
-      </div>
-
-      <div class="field">
-        <label for="splash-query">Topic/query (optional)</label>
-        <input id="splash-query" type="text" placeholder="nature, mountains, minimal" maxlength="120" />
-      </div>
-
-      <div class="field" id="splash-unsplash-key-field">
-        <label for="splash-unsplash-key">Unsplash Access Key</label>
-        <input id="splash-unsplash-key" type="password" placeholder="Paste Unsplash API access key" maxlength="128" autocomplete="off" />
-      </div>
-
-      <div class="field-row">
-        <button id="btn-splash-refresh" class="btn-secondary">Refresh public background</button>
-        <button id="btn-splash-save" class="btn-primary">Save & Apply</button>
-      </div>
-
-      <div class="field">
-        <label for="splash-opacity">Splash opacity: <span id="splash-opacity-value">1.00</span></label>
-        <input id="splash-opacity" type="range" min="0" max="1" step="0.05" value="1" />
-      </div>
-
-      <div class="field-row">
-        <button id="btn-splash-upload" class="btn-secondary">Upload image</button>
-        <button id="btn-splash-clear" class="btn-secondary">Clear image</button>
-        <input id="splash-file" type="file" accept="image/*" hidden />
-        <span id="splash-status" aria-live="polite"></span>
-      </div>
-      <img id="splash-preview" class="splash-preview hidden" alt="Splash preview" />
-    </section>
-    </div>
-
-    <!-- ── Profiles ─────────────────────────────────────────────────────── -->
-    <div id="settings-group-profiles" class="settings-group" role="tabpanel" aria-labelledby="settings-tab-profiles" hidden>
-    <section class="card" id="section-profiles">
-      <h2>Profiles</h2>
-      <p class="section-hint">Manage your dial profiles. Deleting a profile removes all its dials.</p>
-
-      <ul id="profile-list" class="item-list"></ul>
-
-      <div class="field-row" style="margin-top: 12px">
-        <input id="new-profile-name" type="text" placeholder="New profile name" maxlength="100" />
-        <button id="btn-add-profile" class="btn-primary">Add Profile</button>
-      </div>
-    </section>
-    </div>
-
-    <!-- ── Backup / Restore ─────────────────────────────────────────────── -->
-    <div id="settings-group-data-safety" class="settings-group" role="tabpanel" aria-labelledby="settings-tab-data-safety" hidden>
-    <section class="card" id="section-backup">
-      <h2>Backup / Restore</h2>
-      <p class="section-hint">Export your local dials to JSON, or import a backup file.</p>
-      <div class="field-row">
-        <button id="btn-export" class="btn-secondary">Export JSON</button>
-        <button id="btn-import" class="btn-secondary">Import JSON</button>
-        <input id="import-file" type="file" accept="application/json" hidden />
+        <div class="setting-row">
+          <span class="setting-row__text">
+            <span class="setting-row__label">Import</span>
+            <span class="setting-row__hint">Restore from a JSON backup file.</span>
+          </span>
+          <button id="btn-import" class="btn-secondary" type="button">Import JSON</button>
+          <input id="import-file" type="file" accept="application/json" hidden />
+        </div>
         <span id="backup-status" aria-live="polite"></span>
-      </div>
-    </section>
+      </section>
 
-    <!-- ── Danger ────────────────────────────────────────────────────────── -->
-    <section class="card card--danger" id="section-danger">
-      <h2>Danger Zone</h2>
-      <div class="field-row">
-        <button id="btn-clear-local" class="btn-danger">Clear local data</button>
-        <span class="field-hint" style="flex:1">Removes cached dials from this browser only.</span>
-      </div>
-    </section>
+      <section class="card card--danger" id="section-danger">
+        <h2 class="card__title">Danger zone</h2>
+        <div class="setting-row">
+          <span class="setting-row__text">
+            <span class="setting-row__label">Clear local data</span>
+            <span class="setting-row__hint">Removes cached dials from this browser only. Synced data on your server is kept.</span>
+          </span>
+          <button id="btn-clear-local" class="btn-danger" type="button">Clear data</button>
+        </div>
+      </section>
     </div>
 
     <footer class="page-footer">
-      <p>&copy; 2026 Browser Dials. All rights reserved.</p>
+      <p>&copy; 2026 Browser Dials</p>
     </footer>
   </div>
 

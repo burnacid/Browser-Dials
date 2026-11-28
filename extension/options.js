@@ -914,12 +914,103 @@ function initSettingsTabs() {
     }
   }
 
-  tabs.forEach(tab => {
-    tab.addEventListener('click', () => activate(tab.dataset.settingsTab));
+  const names = tabs.map(tab => tab.dataset.settingsTab);
+  const TAB_STORAGE_KEY = 'settings_last_tab';
+
+  function select(tabName, focus = false) {
+    activate(tabName);
+    try { sessionStorage.setItem(TAB_STORAGE_KEY, tabName); } catch { /* ignore */ }
+    if (focus) tabs[names.indexOf(tabName)].focus();
+  }
+
+  tabs.forEach((tab, index) => {
+    tab.tabIndex = 0;
+    tab.addEventListener('click', () => select(tab.dataset.settingsTab));
+    tab.addEventListener('keydown', (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      select(names[(index + step + names.length) % names.length], true);
+    });
   });
 
-  activate(tabs[0].dataset.settingsTab);
+  const fromHash = window.location.hash.slice(1);
+  let remembered = '';
+  try { remembered = sessionStorage.getItem(TAB_STORAGE_KEY) || ''; } catch { /* ignore */ }
+  activate(names.includes(fromHash) ? fromHash : (names.includes(remembered) ? remembered : names[0]));
 }
+
+// ─── Segmented controls ───────────────────────────────────────────────────────
+// A <select data-segmented> is shown as a row of buttons. The select stays in
+// the DOM (visually hidden) as the source of truth, so existing code that reads
+// or sets .value and listens for 'change' keeps working unchanged.
+function initSegmentedControls() {
+  const valueDescriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+
+  for (const select of document.querySelectorAll('select[data-segmented]')) {
+    const group = document.createElement('div');
+    group.className = 'segmented';
+    if (select.hasAttribute('data-segmented-wide')) group.classList.add('segmented--wide');
+    group.setAttribute('role', 'radiogroup');
+    const labelledBy = select.id && document.querySelector(`label[for="${select.id}"]`);
+    if (labelledBy) {
+      if (!labelledBy.id) labelledBy.id = `${select.id}-label`;
+      group.setAttribute('aria-labelledby', labelledBy.id);
+    } else if (select.getAttribute('aria-label')) {
+      group.setAttribute('aria-label', select.getAttribute('aria-label'));
+    }
+
+    const buttons = Array.from(select.options).map(option => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'segmented__option';
+      button.setAttribute('role', 'radio');
+      button.dataset.value = option.value;
+      button.textContent = option.textContent;
+      button.addEventListener('click', () => {
+        if (select.disabled || select.value === option.value) return;
+        select.value = option.value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      group.appendChild(button);
+      return button;
+    });
+
+    const render = () => {
+      const current = valueDescriptor.get.call(select);
+      for (const button of buttons) {
+        const checked = button.dataset.value === current;
+        button.setAttribute('aria-checked', String(checked));
+        button.tabIndex = checked ? 0 : -1;
+        button.disabled = select.disabled;
+      }
+    };
+
+    group.addEventListener('keydown', (event) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const index = buttons.findIndex(b => b.dataset.value === select.value);
+      const next = buttons[(index + step + buttons.length) % buttons.length];
+      next.click();
+      next.focus();
+    });
+
+    // Re-render whenever code sets the value or disabled state directly.
+    Object.defineProperty(select, 'value', {
+      configurable: true,
+      get() { return valueDescriptor.get.call(this); },
+      set(v) { valueDescriptor.set.call(this, v); render(); },
+    });
+    new MutationObserver(render).observe(select, { attributes: true, attributeFilter: ['disabled'] });
+    select.addEventListener('change', render);
+
+    select.classList.add('segmented-source');
+    select.insertAdjacentElement('afterend', group);
+    render();
+  }
+}
+initSegmentedControls();
 
 // ─── Profiles list ────────────────────────────────────────────────────────────
 function renderProfiles() {
@@ -1780,8 +1871,8 @@ function setSyncPasswordChangeExpanded(expanded, clearFields = false) {
   const section = document.getElementById('sync-password-change-section');
   const toggleBtn = document.getElementById('btn-sync-password-toggle');
 
-  section.style.display = syncPasswordChangeExpanded ? 'block' : 'none';
-  toggleBtn.textContent = syncPasswordChangeExpanded ? 'Hide Password Form' : 'Change Password';
+  section.style.display = syncPasswordChangeExpanded ? '' : 'none';
+  toggleBtn.textContent = syncPasswordChangeExpanded ? 'Cancel' : 'Change password';
 
   if (clearFields) {
     document.getElementById('sync-current-password').value = '';
@@ -1972,10 +2063,15 @@ document.getElementById('splash-opacity').addEventListener('change', async e => 
   await syncSettingsToServerIfEnabled();
 });
 
-document.getElementById('sync-mode').addEventListener('change', () => {
+document.getElementById('sync-mode').addEventListener('change', (e) => {
   updateSyncControlState();
   updateSubtitle();
   setSyncStatus('', 'ok');
+  // "This browser only" has no other controls (the server card is hidden), so
+  // save it right away. Switching to server mode is saved when signing in.
+  if (e.target.value === 'local') {
+    saveSyncSettings().catch(err => setSyncStatus(err.message, 'err'));
+  }
 });
 
 document.getElementById('sync-auth-view').addEventListener('change', async e => {
@@ -2098,6 +2194,10 @@ function updateSplashControlState() {
   document.getElementById('btn-splash-refresh').disabled = !usingPublic;
   document.getElementById('btn-splash-upload').disabled = usingPublic;
   document.getElementById('btn-splash-clear').disabled = usingPublic;
+  document.getElementById('splash-public-options').hidden = !usingPublic;
+  document.getElementById('btn-splash-refresh').hidden = !usingPublic;
+  document.getElementById('btn-splash-upload').hidden = usingPublic;
+  document.getElementById('btn-splash-clear').hidden = usingPublic;
 }
 
 function updatePortalLink() {
@@ -2147,7 +2247,7 @@ function updateSyncControlState() {
   const loginActionsRow = document.getElementById('sync-login-actions-row');
   const changePasswordSection = document.getElementById('sync-password-change-section');
   const forceRow = document.getElementById('sync-force-row');
-  serverFields.style.display = disabled ? 'none' : 'block';
+  serverFields.style.display = disabled ? 'none' : '';
   document.getElementById('sync-server-url').disabled = disabled;
   document.getElementById('sync-username').disabled = disabled;
   document.getElementById('sync-password').disabled = disabled;
@@ -2196,8 +2296,8 @@ function updateSyncControlState() {
   loginActionsRow.style.display = 'flex';
   setSyncPasswordChangeExpanded(false, true);
 
-  loginSection.style.display = authView === 'login' ? 'block' : 'none';
-  registerSection.style.display = (!syncLoggedIn && authView === 'register') ? 'block' : 'none';
+  loginSection.style.display = authView === 'login' ? '' : 'none';
+  registerSection.style.display = (!syncLoggedIn && authView === 'register') ? '' : 'none';
   updateSyncHealthPanel();
   updateSyncGuidance();
 }
@@ -2241,7 +2341,7 @@ function updateSyncHealthPanel() {
 function updateSubtitle() {
   const mode = document.getElementById('sync-mode').value;
   const subtitle = document.getElementById('settings-subtitle');
-  subtitle.textContent = mode === 'server' ? 'Settings (Server Sync)' : 'Settings (Local Only)';
+  subtitle.textContent = mode === 'server' ? 'Settings · Syncing with your server' : 'Settings · Stored in this browser';
 }
 
 function isEmbeddedOptionsPage() {

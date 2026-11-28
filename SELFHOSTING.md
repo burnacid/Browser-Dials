@@ -209,10 +209,10 @@ Visit `/` (or `/portal/`) on your server. It's a small, dependency-free HTML/CSS
 ## Connecting the extension
 
 1. Open the Browser Dials extension settings (toolbar icon, or the Settings link on the new-tab page).
-2. Set **Mode** to **Sync to server**.
+2. Open the **Sync** tab and choose **Sync with my server**.
 3. Enter your **Server URL** (e.g. `https://your-domain.com`).
-4. Log in, or switch to **Create user** if registration is open.
-5. **Save Sync Settings**, then **Test Connection**.
+4. Enter your username and password and click **Sign in**, or switch to **Create account** if registration is open. With a passkey, use **Sign in via browser**.
+5. Optionally click **Test connection** to check the server.
 
 The extension never asks for an API key — that concept doesn't exist anymore (see below).
 

@@ -12,22 +12,54 @@
 
   <header class="page-header">
     <div class="page-header__brand">
-      <h1>Browser Dials</h1>
-      <p class="subtitle">Account Portal</p>
+      <img src="favicon.svg" alt="" class="logo" width="36" height="36" />
+      <div>
+        <h1>Browser Dials</h1>
+        <p class="subtitle">Account portal</p>
+      </div>
     </div>
-    <nav id="main-nav" class="main-nav" hidden>
-      <button class="nav-tab" type="button" data-nav-tab="dashboard">Dashboard</button>
-      <button class="nav-tab" type="button" data-nav-tab="account">Account</button>
-      <button class="nav-tab" type="button" data-nav-tab="data">My Data</button>
-      <button class="nav-tab" type="button" data-nav-tab="admin" id="nav-tab-admin" hidden>Admin</button>
-      <button class="nav-tab nav-tab--logout" type="button" id="btn-logout">Log out</button>
-    </nav>
   </header>
+
+  <!-- ── App bar (logged in): tabs on the left, user + log out on the right ── -->
+  <nav id="main-nav" class="main-nav" aria-label="Portal sections" hidden>
+    <div class="main-nav__tabs">
+      <button class="nav-tab" type="button" data-nav-tab="dashboard">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="9" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg>
+        <span>Dashboard</span>
+      </button>
+      <button class="nav-tab" type="button" data-nav-tab="account">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+        <span>Account</span>
+      </button>
+      <button class="nav-tab" type="button" data-nav-tab="security">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.6 3.4 8.4 8 9 4.6-.6 8-4.4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
+        <span>Security</span>
+      </button>
+      <button class="nav-tab" type="button" data-nav-tab="data">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>
+        <span>My data</span>
+      </button>
+      <button class="nav-tab" type="button" data-nav-tab="admin" id="nav-tab-admin" hidden>
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        <span>Admin</span>
+      </button>
+    </div>
+    <div class="main-nav__user">
+      <span class="user-chip" title="Signed in">
+        <span class="user-chip__avatar" id="nav-user-initial" aria-hidden="true"></span>
+        <span class="user-chip__name" id="nav-username"></span>
+      </span>
+      <button class="btn-ghost btn-sm" type="button" id="btn-logout">Log out</button>
+    </div>
+  </nav>
 
   <main id="app">
     <!-- ── Logged-out: single login screen, register link shown only if open ── -->
     <section id="view-auth" class="card card--auth" data-submit="btn-auth-submit">
-      <h2 id="auth-heading">Log in</h2>
+      <div class="card__header">
+        <h2 id="auth-heading" class="card__title card__title--lg">Log in</h2>
+        <p class="section-hint">Sign in to manage your Browser Dials account.</p>
+      </div>
 
       <div class="field">
         <label for="auth-username">Username</label>
@@ -40,251 +72,320 @@
       </div>
 
       <div class="field">
-        <label for="auth-password">Password</label>
-        <input id="auth-password" type="password" placeholder="Password" maxlength="200" autocomplete="current-password" aria-describedby="auth-password-hint" />
+        <span class="field__label-row">
+          <label for="auth-password">Password</label>
+          <span id="auth-forgot-hint" class="field-hint"><a href="#" id="link-forgot-password">Forgot?</a></span>
+        </span>
+        <input id="auth-password" type="password" maxlength="200" autocomplete="current-password" aria-describedby="auth-password-hint" />
         <span id="auth-password-hint" class="field-hint" hidden>At least 8 characters.</span>
       </div>
 
-      <div class="field-row">
-        <button id="btn-auth-submit" class="btn-primary" type="button">Log in</button>
-        <span id="auth-status" aria-live="polite"></span>
+      <button id="btn-auth-submit" class="btn-primary btn-block" type="button">Log in</button>
+
+      <div id="auth-passkey-row" class="auth-alt" hidden>
+        <span class="divider-label">or</span>
+        <button id="btn-auth-passkey" class="btn-secondary btn-block" type="button">
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.2-8.2M16 7l2 2M18.5 4.5l2 2"/></svg>
+          Sign in with a passkey
+        </button>
       </div>
 
-      <div class="field-row" id="auth-passkey-row" hidden>
-        <button id="btn-auth-passkey" class="btn-secondary" type="button">Sign in with a passkey</button>
-      </div>
+      <span id="auth-status" class="status-line" aria-live="polite"></span>
 
-      <p id="auth-register-hint" class="section-hint" hidden>
+      <p id="auth-register-hint" class="section-hint section-hint--center" hidden>
         Don't have an account? <a href="#" id="link-toggle-register">Create one</a>
       </p>
-      <p id="auth-back-to-login-hint" class="section-hint" hidden>
+      <p id="auth-back-to-login-hint" class="section-hint section-hint--center" hidden>
         <a href="#" id="link-back-to-login">&larr; Back to log in</a>
-      </p>
-      <p id="auth-forgot-hint" class="section-hint">
-        <a href="#" id="link-forgot-password">Forgot your password?</a>
       </p>
     </section>
 
     <!-- ── Second factor (after a correct password) ─────────────────────── -->
     <section id="view-mfa" class="card card--auth" data-submit="btn-mfa-submit" hidden>
-      <h2>Two-factor authentication</h2>
-      <p id="mfa-intro" class="section-hint">Enter the 6-digit code from your authenticator app.</p>
+      <div class="card__header">
+        <h2 class="card__title card__title--lg">Two-factor authentication</h2>
+        <p id="mfa-intro" class="section-hint">Enter the 6-digit code from your authenticator app.</p>
+      </div>
 
       <div class="field" id="mfa-code-field">
         <label for="mfa-code">Code</label>
-        <input id="mfa-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="32" placeholder="123456" aria-describedby="mfa-code-hint" />
+        <input id="mfa-code" class="input-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="32" placeholder="123456" aria-describedby="mfa-code-hint" />
         <span id="mfa-code-hint" class="field-hint">Lost your device? Enter one of your recovery codes instead.</span>
       </div>
 
-      <div class="field-row">
-        <button id="btn-mfa-submit" class="btn-primary" type="button">Verify</button>
-        <button id="btn-mfa-passkey" class="btn-secondary" type="button" hidden>Use a passkey</button>
-        <span id="mfa-status" aria-live="polite"></span>
-      </div>
+      <button id="btn-mfa-submit" class="btn-primary btn-block" type="button">Verify</button>
+      <button id="btn-mfa-passkey" class="btn-secondary btn-block" type="button" hidden>
+        <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.2-8.2M16 7l2 2M18.5 4.5l2 2"/></svg>
+        Use a passkey
+      </button>
+      <span id="mfa-status" class="status-line" aria-live="polite"></span>
 
-      <p class="section-hint">
+      <p class="section-hint section-hint--center">
         <a href="#" id="link-mfa-back-to-login">&larr; Back to log in</a>
       </p>
     </section>
 
     <!-- ── Approve sign-in for the browser extension ───────────────────── -->
     <section id="view-handoff" class="card card--auth" hidden>
-      <h2>Sign in to the Browser Dials extension?</h2>
-      <p class="section-hint">
-        The Browser Dials extension in this browser asked to sign in as
-        <strong id="handoff-username"></strong>. Only approve this if you just clicked
-        <em>Sign in via browser</em> in the extension's settings.
-      </p>
-      <div class="field-row">
-        <button id="btn-handoff-approve" class="btn-primary" type="button">Approve sign-in</button>
-        <button id="btn-handoff-cancel" class="btn-secondary" type="button">Cancel</button>
-        <span id="handoff-status" aria-live="polite"></span>
+      <div class="card__header">
+        <h2 class="card__title card__title--lg">Sign in to the extension?</h2>
+        <p class="section-hint">
+          The Browser Dials extension in this browser asked to sign in as
+          <strong id="handoff-username"></strong>. Only approve this if you just clicked
+          <em>Sign in via browser</em> in the extension's settings.
+        </p>
       </div>
+      <button id="btn-handoff-approve" class="btn-primary btn-block" type="button">Approve sign-in</button>
+      <button id="btn-handoff-cancel" class="btn-ghost btn-block" type="button">Cancel</button>
+      <span id="handoff-status" class="status-line" aria-live="polite"></span>
     </section>
 
     <!-- ── Forgot password ──────────────────────────────────────────────── -->
     <section id="view-forgot" class="card card--auth" data-submit="btn-forgot-submit" hidden>
-      <h2>Reset your password</h2>
-      <p class="section-hint">Enter your account email and we'll send a reset link if it matches an account.</p>
+      <div class="card__header">
+        <h2 class="card__title card__title--lg">Reset your password</h2>
+        <p class="section-hint">Enter your account email and we'll send a reset link if it matches an account.</p>
+      </div>
 
       <div class="field">
         <label for="forgot-email">Email</label>
         <input id="forgot-email" type="email" placeholder="you@example.com" maxlength="255" autocomplete="email" />
       </div>
 
-      <div class="field-row">
-        <button id="btn-forgot-submit" class="btn-primary" type="button">Send reset link</button>
-        <span id="forgot-status" aria-live="polite"></span>
-      </div>
+      <button id="btn-forgot-submit" class="btn-primary btn-block" type="button">Send reset link</button>
+      <span id="forgot-status" class="status-line" aria-live="polite"></span>
 
-      <p class="section-hint">
+      <p class="section-hint section-hint--center">
         <a href="#" id="link-forgot-back-to-login">&larr; Back to log in</a>
       </p>
     </section>
 
     <!-- ── Dashboard ────────────────────────────────────────────────────── -->
-    <section id="view-dashboard" class="card view" hidden>
-      <h2>Dashboard</h2>
+    <div id="view-dashboard" class="view" hidden>
+      <div class="view__header">
+        <h2 class="view__title">Dashboard</h2>
+        <p class="section-hint">An overview of your account and this server.</p>
+      </div>
       <div id="dashboard-health" class="stat-grid"></div>
-    </section>
+    </div>
 
     <!-- ── Account ──────────────────────────────────────────────────────── -->
-    <section id="view-account" class="card view" hidden>
-      <h2>Account</h2>
+    <div id="view-account" class="view" hidden>
+      <div class="view__header">
+        <h2 class="view__title">Account</h2>
+        <p class="section-hint">Your profile details.</p>
+      </div>
+
       <div id="account-summary" class="stat-grid"></div>
 
-      <h3>Email</h3>
-      <div data-submit="btn-update-email">
-      <div class="field">
-        <label for="account-email">Email</label>
-        <input id="account-email" type="email" placeholder="you@example.com" maxlength="255" autocomplete="email" />
-      </div>
-      <div class="field-row">
-        <button id="btn-update-email" class="btn-secondary" type="button">Save Email</button>
-        <span id="account-email-status" aria-live="polite"></span>
-      </div>
-      </div>
-
-      <h3>Change password</h3>
-      <div data-submit="btn-change-password">
-      <div class="field">
-        <label for="account-current-password">Current password</label>
-        <input id="account-current-password" type="password" maxlength="200" autocomplete="current-password" />
-      </div>
-      <div class="field">
-        <label for="account-new-password">New password</label>
-        <input id="account-new-password" type="password" maxlength="200" autocomplete="new-password" aria-describedby="account-new-password-hint" />
-        <span id="account-new-password-hint" class="field-hint">At least 8 characters. You'll stay logged in here; other devices are logged out.</span>
-      </div>
-      <div class="field">
-        <label for="account-confirm-password">Confirm new password</label>
-        <input id="account-confirm-password" type="password" maxlength="200" autocomplete="new-password" />
-      </div>
-      <div class="field-row">
-        <button id="btn-change-password" class="btn-secondary" type="button">Change Password</button>
-        <span id="account-password-status" aria-live="polite"></span>
-      </div>
-      </div>
-
-      <h3>Two-factor authentication</h3>
-      <p class="section-hint">
-        Protect your account with a second step at sign-in. Changes here need your current password.
-      </p>
-      <div class="field">
-        <label for="mfa-current-password">Current password</label>
-        <input id="mfa-current-password" type="password" maxlength="200" autocomplete="current-password" />
-      </div>
-
-      <h4>Authenticator app</h4>
-      <div class="field-row">
-        <span id="totp-state" class="section-hint"></span>
-        <button id="btn-totp-setup" class="btn-secondary" type="button" hidden>Set up</button>
-        <button id="btn-totp-disable" class="btn-secondary" type="button" hidden>Turn off</button>
-      </div>
-      <div id="totp-setup" class="mfa-setup" data-submit="btn-totp-enable" hidden>
-        <p class="section-hint">Scan this QR code with your authenticator app, or enter the key by hand.</p>
-        <img id="totp-qr" class="mfa-qr" alt="QR code for your authenticator app" width="220" height="220" />
-        <p class="section-hint">Setup key: <code id="totp-secret" class="mfa-secret"></code></p>
-        <div class="field">
-          <label for="totp-confirm-code">Code from the app</label>
-          <input id="totp-confirm-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" />
+      <section class="card">
+        <h3 class="card__title">Email</h3>
+        <div class="setting-row" data-submit="btn-update-email">
+          <span class="setting-row__text">
+            <label class="setting-row__label" for="account-email">Email address</label>
+            <span class="setting-row__hint">Used for password-reset links.</span>
+          </span>
+          <span class="setting-row__control setting-row__control--inline">
+            <input id="account-email" type="email" placeholder="you@example.com" maxlength="255" autocomplete="email" />
+            <button id="btn-update-email" class="btn-secondary" type="button">Save</button>
+          </span>
         </div>
-        <div class="field-row">
-          <button id="btn-totp-enable" class="btn-primary" type="button">Turn on</button>
-          <button id="btn-totp-cancel" class="btn-secondary" type="button">Cancel</button>
+        <span id="account-email-status" class="status-line" aria-live="polite"></span>
+      </section>
+
+      <section class="card card--danger">
+        <h3 class="card__title">Danger zone</h3>
+        <div class="setting-row">
+          <span class="setting-row__text">
+            <span class="setting-row__label">Delete account</span>
+            <span class="setting-row__hint">Permanently removes your account and all your profiles and dials.</span>
+          </span>
         </div>
-      </div>
-
-      <h4>Passkeys</h4>
-      <p id="passkey-unsupported" class="section-hint" hidden>
-        Passkeys need the portal to be opened over HTTPS (or on localhost) in a browser that supports them.
-      </p>
-      <ul id="passkey-list" class="item-list"></ul>
-      <div class="field-row" id="passkey-add-row" data-submit="btn-passkey-add">
-        <input id="passkey-name" type="text" maxlength="100" placeholder="Name, e.g. Laptop" aria-label="Passkey name" />
-        <button id="btn-passkey-add" class="btn-secondary" type="button">Add passkey</button>
-      </div>
-
-      <h4>Recovery codes</h4>
-      <div class="field-row">
-        <span id="recovery-state" class="section-hint"></span>
-        <button id="btn-recovery-regenerate" class="btn-secondary" type="button" hidden>Generate new codes</button>
-      </div>
-      <div id="recovery-codes" class="mfa-setup" hidden>
-        <p class="section-hint">
-          Save these somewhere safe. Each code works once if you lose your authenticator or passkeys.
-          They won't be shown again.
-        </p>
-        <ol id="recovery-codes-list" class="recovery-codes"></ol>
-        <div class="field-row">
-          <button id="btn-recovery-copy" class="btn-secondary" type="button">Copy</button>
-          <button id="btn-recovery-done" class="btn-secondary" type="button">I've saved them</button>
-        </div>
-      </div>
-      <div class="field-row">
-        <span id="mfa-settings-status" aria-live="polite"></span>
-      </div>
-
-      <h3>Active sessions</h3>
-      <p class="section-hint">Devices/browsers currently logged in to your account.</p>
-      <ul id="session-list" class="item-list"></ul>
-      <div class="field-row">
-        <button id="btn-logout-all" class="btn-secondary" type="button">Log out everywhere</button>
-      </div>
-
-      <h3 class="danger-heading">Danger Zone</h3>
-      <div class="card card--danger">
-        <div class="field">
-          <label for="account-delete-password">Current password</label>
-          <input id="account-delete-password" type="password" maxlength="200" autocomplete="current-password" />
-        </div>
-        <div class="field-row">
+        <div class="inline-form">
+          <input id="account-delete-password" type="password" maxlength="200" autocomplete="current-password" placeholder="Current password" aria-label="Current password" />
           <button id="btn-delete-account" class="btn-danger" type="button">Delete my account</button>
-          <span id="account-delete-status" aria-live="polite"></span>
         </div>
+        <span id="account-delete-status" class="status-line" aria-live="polite"></span>
+      </section>
+    </div>
+
+    <!-- ── Security ─────────────────────────────────────────────────────── -->
+    <div id="view-security" class="view" hidden>
+      <div class="view__header">
+        <h2 class="view__title">Security</h2>
+        <p class="section-hint">Password, two-factor authentication and signed-in devices.</p>
       </div>
-    </section>
+
+      <section class="card" data-submit="btn-change-password">
+        <div class="card__header">
+          <h3 class="card__title">Password</h3>
+          <p class="section-hint">You'll stay logged in here; other devices are logged out.</p>
+        </div>
+        <div class="field">
+          <label for="account-current-password">Current password</label>
+          <input id="account-current-password" type="password" maxlength="200" autocomplete="current-password" />
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="account-new-password">New password</label>
+            <input id="account-new-password" type="password" maxlength="200" autocomplete="new-password" aria-describedby="account-new-password-hint" />
+            <span id="account-new-password-hint" class="field-hint">At least 8 characters.</span>
+          </div>
+          <div class="field">
+            <label for="account-confirm-password">Confirm new password</label>
+            <input id="account-confirm-password" type="password" maxlength="200" autocomplete="new-password" />
+          </div>
+        </div>
+        <div class="card__actions">
+          <span id="account-password-status" aria-live="polite"></span>
+          <button id="btn-change-password" class="btn-primary" type="button">Change password</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card__header">
+          <h3 class="card__title">Two-factor authentication</h3>
+          <p class="section-hint">Add a second step at sign-in. Changes here need your current password.</p>
+        </div>
+        <div class="field">
+          <label for="mfa-current-password">Current password</label>
+          <input id="mfa-current-password" type="password" maxlength="200" autocomplete="current-password" />
+        </div>
+
+        <div class="setting-row">
+          <span class="setting-row__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
+          </span>
+          <span class="setting-row__text">
+            <span class="setting-row__label">Authenticator app <span id="totp-state" class="badge"></span></span>
+            <span class="setting-row__hint">6-digit codes from Google Authenticator, 1Password, Aegis…</span>
+          </span>
+          <button id="btn-totp-setup" class="btn-secondary" type="button" hidden>Set up</button>
+          <button id="btn-totp-disable" class="btn-ghost" type="button" hidden>Turn off</button>
+        </div>
+        <div id="totp-setup" class="subsection" data-submit="btn-totp-enable" hidden>
+          <div class="totp-setup">
+            <img id="totp-qr" class="mfa-qr" alt="QR code for your authenticator app" width="180" height="180" />
+            <div class="totp-setup__steps">
+              <p class="section-hint">Scan the QR code with your authenticator app, or enter this key by hand:</p>
+              <code id="totp-secret" class="mfa-secret"></code>
+              <div class="field">
+                <label for="totp-confirm-code">Code from the app</label>
+                <input id="totp-confirm-code" class="input-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" />
+              </div>
+              <div class="card__actions">
+                <button id="btn-totp-cancel" class="btn-ghost" type="button">Cancel</button>
+                <button id="btn-totp-enable" class="btn-primary" type="button">Turn on</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-row setting-row--top">
+          <span class="setting-row__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.2-8.2M16 7l2 2M18.5 4.5l2 2"/></svg>
+          </span>
+          <span class="setting-row__text">
+            <span class="setting-row__label">Passkeys</span>
+            <span class="setting-row__hint">Sign in with your fingerprint, face, device PIN or a security key.</span>
+            <span id="passkey-unsupported" class="setting-row__hint" hidden>
+              Passkeys need the portal to be opened over HTTPS (or on localhost) in a browser that supports them.
+            </span>
+          </span>
+        </div>
+        <ul id="passkey-list" class="item-list item-list--indented"></ul>
+        <div class="inline-form inline-form--indented" id="passkey-add-row" data-submit="btn-passkey-add">
+          <input id="passkey-name" type="text" maxlength="100" placeholder="Name, e.g. Laptop" aria-label="Passkey name" />
+          <button id="btn-passkey-add" class="btn-secondary" type="button">Add passkey</button>
+        </div>
+
+        <div class="setting-row">
+          <span class="setting-row__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+          </span>
+          <span class="setting-row__text">
+            <span class="setting-row__label">Recovery codes</span>
+            <span id="recovery-state" class="setting-row__hint"></span>
+          </span>
+          <button id="btn-recovery-regenerate" class="btn-secondary" type="button" hidden>New codes</button>
+        </div>
+        <div id="recovery-codes" class="subsection subsection--accent" hidden>
+          <p class="section-hint">
+            Save these somewhere safe. Each code works once if you lose your authenticator or passkeys.
+            They won't be shown again.
+          </p>
+          <ol id="recovery-codes-list" class="recovery-codes"></ol>
+          <div class="card__actions">
+            <button id="btn-recovery-copy" class="btn-secondary" type="button">Copy</button>
+            <button id="btn-recovery-done" class="btn-primary" type="button">I've saved them</button>
+          </div>
+        </div>
+        <span id="mfa-settings-status" class="status-line" aria-live="polite"></span>
+      </section>
+
+      <section class="card">
+        <div class="card__header">
+          <h3 class="card__title">Signed-in devices</h3>
+          <p class="section-hint">Browsers and extensions currently logged in to your account.</p>
+        </div>
+        <ul id="session-list" class="item-list"></ul>
+        <div class="card__actions">
+          <button id="btn-logout-all" class="btn-secondary" type="button">Log out everywhere</button>
+        </div>
+      </section>
+    </div>
 
     <!-- ── My Data (read-only) ─────────────────────────────────────────── -->
-    <section id="view-data" class="card view" hidden>
-      <h2>My Data</h2>
-      <p class="section-hint">Read-only view of your synced profiles and dials. Use the extension to edit.</p>
-      <div id="data-tree"></div>
-    </section>
+    <div id="view-data" class="view" hidden>
+      <div class="view__header">
+        <h2 class="view__title">My data</h2>
+        <p class="section-hint">Read-only view of your synced profiles and dials. Use the extension to edit.</p>
+      </div>
+      <div id="data-tree" class="data-tree"></div>
+    </div>
 
     <!-- ── Admin ────────────────────────────────────────────────────────── -->
-    <section id="view-admin" class="card view" hidden>
-      <h2>Admin</h2>
+    <div id="view-admin" class="view" hidden>
+      <div class="view__header">
+        <h2 class="view__title">Admin</h2>
+        <p class="section-hint">Server-wide settings and user management.</p>
+      </div>
 
       <div id="admin-stats" class="stat-grid"></div>
 
-      <h3>Registrations</h3>
-      <label class="toggle-row">
-        <input id="admin-toggle-registration" type="checkbox" />
-        <span class="toggle-label">Allow new accounts to register</span>
-      </label>
-      <span id="admin-registration-status" aria-live="polite" class="section-hint"></span>
+      <section class="card">
+        <h3 class="card__title">Server settings</h3>
+        <label class="setting-row">
+          <span class="setting-row__text">
+            <span class="setting-row__label">Open registration</span>
+            <span id="admin-registration-status" class="setting-row__hint" aria-live="polite">Allow new accounts to sign up from the portal or extension.</span>
+          </span>
+          <input id="admin-toggle-registration" type="checkbox" class="switch" />
+        </label>
+      </section>
 
-      <h3>Users</h3>
-      <div class="table-scroll">
-      <table id="admin-users-table" class="data-table">
-        <thead>
-          <tr>
-            <th>Username</th>
-            <th>Email</th>
-            <th>Status</th>
-            <th>Role</th>
-            <th>2FA</th>
-            <th>Profiles</th>
-            <th>Dials</th>
-            <th>Created</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody id="admin-users-body"></tbody>
-      </table>
-      </div>
-    </section>
+      <section class="card card--flush">
+        <h3 class="card__title">Users</h3>
+        <div class="table-scroll">
+          <table id="admin-users-table" class="data-table">
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Email</th>
+                <th>Status</th>
+                <th>Role</th>
+                <th>2FA</th>
+                <th>Profiles</th>
+                <th>Dials</th>
+                <th>Created</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-users-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   </main>
 
   <script src="ui.js"></script>

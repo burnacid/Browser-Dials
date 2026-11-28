@@ -56,7 +56,7 @@ async function parseJsonSafely(resp) {
 }
 
 // ─── View / nav management ────────────────────────────────────────────────────
-const VIEWS = ['dashboard', 'account', 'data', 'admin'];
+const VIEWS = ['dashboard', 'account', 'security', 'data', 'admin'];
 let currentUser = null; // { username, isAdmin }
 
 // Full-page cards shown without the nav (logged out, or confirming something).
@@ -89,11 +89,15 @@ function showAppView(tabName) {
   }
   document.getElementById('main-nav').hidden = false;
   document.getElementById('nav-tab-admin').hidden = !currentUser?.isAdmin;
+  const username = currentUser?.username || '';
+  document.getElementById('nav-username').textContent = username;
+  document.getElementById('nav-user-initial').textContent = username.slice(0, 1).toUpperCase();
 
   const tabs = Array.from(document.querySelectorAll('.nav-tab[data-nav-tab]'));
   for (const tab of tabs) {
     const isActive = tab.dataset.navTab === tabName;
     tab.classList.toggle('nav-tab--active', isActive);
+    if (isActive) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
   }
   for (const name of VIEWS) {
     document.getElementById(`view-${name}`).hidden = name !== tabName;
@@ -101,6 +105,7 @@ function showAppView(tabName) {
 
   if (tabName === 'dashboard') loadDashboard();
   if (tabName === 'account') loadAccount();
+  if (tabName === 'security') loadSecurity();
   if (tabName === 'data') loadData();
   if (tabName === 'admin' && currentUser?.isAdmin) loadAdmin();
 }
@@ -153,7 +158,7 @@ function routeAfterLogin() {
     return;
   }
   // After a recovery-code login, land on the 2FA settings to fix things up.
-  showAppView(mfaNotice ? 'account' : 'dashboard');
+  showAppView(mfaNotice ? 'security' : 'dashboard');
 }
 
 async function refreshRegistrationHint() {
@@ -553,6 +558,9 @@ async function loadAccount() {
     document.getElementById('account-email').value = me.email || '';
   }
 
+}
+
+async function loadSecurity() {
   await loadMfaSettings();
   await loadSessions();
 }
@@ -600,7 +608,9 @@ async function loadMfaSettings() {
   if (!resp.ok) return;
   const state = await resp.json();
 
-  document.getElementById('totp-state').textContent = state.totpEnabled ? 'On' : 'Off';
+  const totpState = document.getElementById('totp-state');
+  totpState.textContent = state.totpEnabled ? 'On' : 'Off';
+  totpState.className = state.totpEnabled ? 'badge badge--ok' : 'badge';
   document.getElementById('btn-totp-setup').hidden = state.totpEnabled;
   document.getElementById('btn-totp-disable').hidden = !state.totpEnabled;
   if (state.totpEnabled) document.getElementById('totp-setup').hidden = true;
@@ -933,56 +943,231 @@ function initAccountActions() {
 }
 
 // ─── My Data (read-only) ───────────────────────────────────────────────────────
+// Rendered like the New Tab page: one card per profile with a grid of dial
+// tiles (the dial's own icon when synced, otherwise a coloured letter).
+// Folders open a small dialog with their links. Everything goes through
+// textContent / validated attributes — dial data is user-supplied.
+const FOLDER_PLACEHOLDER_URL = 'https://folder.placeholder/';
+const SAFE_ICON_PATTERN = /^data:image\/(png|jpe?g|gif|webp|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/;
+const HEX_COLOUR_PATTERN = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+function parseJsonObject(text) {
+  if (!text) return {};
+  if (typeof text === 'object') return text;
+  try {
+    const value = JSON.parse(text);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function safeHttpUrl(raw) {
+  try {
+    const url = new URL(String(raw || ''));
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function displayDomain(url) {
+  return url ? url.hostname.replace(/^www\./, '') : '';
+}
+
+/** Stable pleasant hue per site so letter tiles don't all look the same. */
+function hueFor(text) {
+  let hash = 0;
+  for (const char of String(text)) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return hash % 360;
+}
+
+function buildDialIcon({ iconData, iconBg, label }) {
+  const icon = document.createElement('span');
+  icon.className = 'dial-tile__icon';
+  if (typeof iconBg === 'string' && HEX_COLOUR_PATTERN.test(iconBg)) {
+    icon.style.background = iconBg;
+  }
+  if (typeof iconData === 'string' && SAFE_ICON_PATTERN.test(iconData)) {
+    const img = document.createElement('img');
+    img.src = iconData;
+    img.alt = '';
+    icon.appendChild(img);
+  } else {
+    icon.classList.add('dial-tile__icon--letter');
+    if (!icon.style.background) icon.style.setProperty('--tile-hue', String(hueFor(label)));
+    icon.textContent = (label.trim()[0] || '?').toUpperCase();
+  }
+  return icon;
+}
+
+function buildLinkTile({ title, url, iconData, iconBg }) {
+  const parsed = safeHttpUrl(url);
+  const label = title || displayDomain(parsed) || 'Untitled';
+  const tile = document.createElement(parsed ? 'a' : 'div');
+  tile.className = 'dial-tile';
+  if (parsed) {
+    tile.href = parsed.href;
+    tile.target = '_blank';
+    tile.rel = 'noopener noreferrer';
+    tile.title = parsed.href;
+  }
+  tile.appendChild(buildDialIcon({ iconData, iconBg, label }));
+  const name = document.createElement('span');
+  name.className = 'dial-tile__title';
+  name.textContent = label;
+  tile.appendChild(name);
+  const domain = document.createElement('span');
+  domain.className = 'dial-tile__domain';
+  domain.textContent = title ? displayDomain(parsed) : '';
+  tile.appendChild(domain);
+  return tile;
+}
+
+function buildFolderTile(title, items, iconData, iconBg) {
+  const tile = document.createElement('button');
+  tile.type = 'button';
+  tile.className = 'dial-tile dial-tile--folder';
+  let icon;
+  if (items.length > 0) {
+    // A 2×2 preview of the first icons inside, like a phone home-screen folder.
+    icon = document.createElement('span');
+    icon.className = 'dial-tile__icon dial-tile__icon--folder';
+    for (const item of items.slice(0, 4)) {
+      const mini = buildDialIcon({ iconData: item.icon_data, iconBg: item.icon_bg, label: item.title || item.url || '?' });
+      mini.classList.add('dial-tile__mini');
+      icon.appendChild(mini);
+    }
+  } else {
+    icon = buildDialIcon({ iconData, iconBg, label: title || 'Folder' });
+  }
+  tile.appendChild(icon);
+  const name = document.createElement('span');
+  name.className = 'dial-tile__title';
+  name.textContent = title || 'Folder';
+  tile.appendChild(name);
+  const count = document.createElement('span');
+  count.className = 'dial-tile__domain';
+  count.textContent = `${items.length} link${items.length === 1 ? '' : 's'}`;
+  tile.appendChild(count);
+  tile.addEventListener('click', () => openFolderDialog(title || 'Folder', items));
+  return tile;
+}
+
+function openFolderDialog(title, items) {
+  let dialog = document.getElementById('folder-dialog');
+  if (!dialog) {
+    dialog = document.createElement('dialog');
+    dialog.id = 'folder-dialog';
+    dialog.className = 'dialog dialog--wide';
+    dialog.setAttribute('aria-labelledby', 'folder-dialog-title');
+    dialog.innerHTML = `
+      <div class="dialog__header">
+        <h2 id="folder-dialog-title"></h2>
+        <button type="button" class="btn-ghost btn-sm" data-action="close">Close</button>
+      </div>
+      <div class="dial-grid dial-grid--dialog"></div>`;
+    dialog.querySelector('[data-action="close"]').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+    document.body.appendChild(dialog);
+  }
+  dialog.querySelector('#folder-dialog-title').textContent = title;
+  const grid = dialog.querySelector('.dial-grid');
+  grid.innerHTML = '';
+  if (items.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'section-hint';
+    empty.textContent = 'This folder is empty.';
+    grid.appendChild(empty);
+  }
+  for (const item of items) {
+    grid.appendChild(buildLinkTile({ title: item.title, url: item.url, iconData: item.icon_data, iconBg: item.icon_bg }));
+  }
+  dialog.showModal();
+}
+
 async function loadData() {
   const tree = document.getElementById('data-tree');
-  tree.innerHTML = 'Loading…';
+  tree.replaceChildren();
+  const loading = document.createElement('p');
+  loading.className = 'section-hint';
+  loading.textContent = 'Loading…';
+  tree.appendChild(loading);
 
   const profilesResp = await portalFetch('/api/profiles');
   if (!profilesResp.ok) {
-    tree.textContent = 'Could not load profiles.';
+    loading.textContent = 'Could not load profiles.';
     return;
   }
   const profiles = await profilesResp.json();
-  tree.innerHTML = '';
+  const dialLists = await Promise.all(profiles.map(async (profile) => {
+    const resp = await portalFetch(`/api/profiles/${encodeURIComponent(profile.id)}/dials`);
+    return resp.ok ? resp.json() : [];
+  }));
+  tree.replaceChildren();
 
   if (profiles.length === 0) {
-    tree.textContent = 'No profiles yet.';
+    const empty = document.createElement('section');
+    empty.className = 'card';
+    empty.innerHTML = '<p class="section-hint">No profiles yet. Turn on sync in the extension to see your dials here.</p>';
+    tree.appendChild(empty);
     return;
   }
 
-  for (const profile of profiles) {
-    const wrap = document.createElement('div');
-    wrap.className = 'data-tree__profile';
-    const name = document.createElement('div');
-    name.className = 'data-tree__profile-name';
-    name.textContent = profile.name;
-    wrap.appendChild(name);
+  profiles.forEach((profile, index) => {
+    const dials = dialLists[index];
+    const properties = parseJsonObject(profile.properties_json);
+    const accent = properties.color_scheme?.accent;
 
-    const dialsResp = await portalFetch(`/api/profiles/${profile.id}/dials`);
-    const dials = dialsResp.ok ? await dialsResp.json() : [];
+    const section = document.createElement('details');
+    section.className = 'card data-profile';
+    section.open = true;
+    if (typeof accent === 'string' && HEX_COLOUR_PATTERN.test(accent)) {
+      section.style.setProperty('--profile-accent', accent);
+    }
+
+    const summary = document.createElement('summary');
+    summary.className = 'data-profile__summary';
+    const dot = document.createElement('span');
+    dot.className = 'data-profile__dot';
+    const name = document.createElement('span');
+    name.className = 'data-profile__name';
+    name.textContent = profile.name;
+    const count = document.createElement('span');
+    count.className = 'badge';
+    count.textContent = String(dials.length);
+    const chevron = document.createElement('span');
+    chevron.className = 'data-profile__chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+    summary.append(dot, name, count, chevron);
+    section.appendChild(summary);
+
+    const grid = document.createElement('div');
+    grid.className = 'dial-grid';
     if (dials.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'data-tree__dial';
-      empty.textContent = 'No dials.';
-      wrap.appendChild(empty);
+      const empty = document.createElement('p');
+      empty.className = 'section-hint';
+      empty.textContent = 'No dials in this profile.';
+      grid.appendChild(empty);
     }
     for (const dial of dials) {
-      const row = document.createElement('div');
-      row.className = 'data-tree__dial';
-      if (dial.url && dial.url !== 'https://folder.placeholder/') {
-        const a = document.createElement('a');
-        a.href = dial.url;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.textContent = dial.title || dial.url;
-        row.appendChild(a);
+      const settings = parseJsonObject(dial.settings_json);
+      const isFolder = settings._type === 'folder' || dial.url === FOLDER_PLACEHOLDER_URL;
+      if (isFolder) {
+        const items = Array.isArray(settings._items) ? settings._items : [];
+        grid.appendChild(buildFolderTile(dial.title, items, settings.icon_data, settings.icon_bg));
       } else {
-        row.textContent = `📁 ${dial.title || 'Folder'}`;
+        grid.appendChild(buildLinkTile({
+          title: dial.title,
+          url: dial.url,
+          iconData: settings.icon_data,
+          iconBg: settings.icon_bg,
+        }));
       }
-      wrap.appendChild(row);
     }
-    tree.appendChild(wrap);
-  }
+    section.appendChild(grid);
+    tree.appendChild(section);
+  });
 }
 
 // ─── Admin ─────────────────────────────────────────────────────────────────────
@@ -1008,7 +1193,10 @@ async function loadAdminRegistrationToggle() {
   const resp = await fetch('/api/auth/registration-status');
   const body = await parseJsonSafely(resp);
   checkbox.checked = !!body.enabled;
-  statusEl.textContent = '';
+  const describe = () => (checkbox.checked
+    ? 'Open — anyone who can reach this server can create an account.'
+    : 'Closed — only admins can add accounts.');
+  statusEl.textContent = describe();
 
   checkbox.onchange = async () => {
     checkbox.disabled = true;
@@ -1023,7 +1211,7 @@ async function loadAdminRegistrationToggle() {
       statusEl.textContent = patchBody.error || 'Failed to update.';
       checkbox.checked = !checkbox.checked;
     } else {
-      statusEl.textContent = checkbox.checked ? 'Registrations open.' : 'Registrations closed.';
+      statusEl.textContent = describe();
     }
     checkbox.disabled = false;
   };

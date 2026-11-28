@@ -30,13 +30,13 @@ A Chromium browser extension that replaces the new tab page with a customizable 
 
 Open the extension settings via the toolbar icon or by navigating to the **Settings** link on the new tab page.
 
-| Setting | Description |
+| Tab | What's there |
 |---|---|
-| Storage Mode | Local only (default) or Sync to server |
-| Splash Background | Upload an image or use Picsum / Unsplash |
-| Search Bar | Toggle visibility and choose a default search engine |
-| Profiles | Create, rename, and delete dial profiles |
-| Backup / Restore | Export and import your dials as JSON |
+| General | Open dials in a new tab, search bar and default search engine |
+| Appearance | Theme, dial icon size and opacity, background image (upload or Picsum / Unsplash) |
+| Profiles | Create, rename, and delete dial profiles; per-profile grid and colours |
+| Sync | Local only (default) or sync with your server; sign in, 2FA, passkeys via browser |
+| Backup | Export and import your dials as JSON, clear local data |
 
 ---
 
