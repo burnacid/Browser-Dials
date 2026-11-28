@@ -1,11 +1,11 @@
 'use strict';
 
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 const express    = require('express');
 const cors       = require('cors');
 const path       = require('path');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 const db         = require('./db');
 const { hashPassword } = require('./security');
 const requireAuth = require('./middleware/auth');

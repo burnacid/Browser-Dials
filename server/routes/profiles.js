@@ -1,7 +1,7 @@
 'use strict';
 
 const express  = require('express');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 const db       = require('../db');
 const { ensureJsonObjectBody, validateWith } = require('../middleware/validate');
 const { sendError } = require('../lib/http');

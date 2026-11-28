@@ -1,7 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 const db = require('../db');
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days, sliding window

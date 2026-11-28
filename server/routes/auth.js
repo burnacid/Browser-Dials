@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 const db = require('../db');
 const { hashPassword, verifyPassword, needsRehash, getDummyHash } = require('../security');
 const {
@@ -181,7 +181,9 @@ router.post('/login', loginLimiter, ensureJsonObjectBody, validateWith(validateL
   }
 });
 
-router.post('/logout', ensureJsonObjectBody, async (req, res) => {
+// No body required: the token may come from the header alone (Express 5 leaves
+// req.body undefined for an empty request).
+router.post('/logout', async (req, res) => {
   const token = String(req.headers['x-sync-token'] || req.body?.token || '').trim();
   if (token) {
     await revokeSessionToken(token);
