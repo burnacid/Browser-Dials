@@ -11,6 +11,7 @@ const { hashPassword } = require('./security');
 const requireAuth = require('./middleware/auth');
 const { requireAdmin } = requireAuth;
 const authRouter = require('./routes/auth');
+const mfaRouter = require('./routes/mfa');
 const profilesRouter = require('./routes/profiles');
 const dialsRouter    = require('./routes/dials');
 const adminRouter    = require('./routes/admin');
@@ -41,7 +42,10 @@ function parseTrustProxy(value) {
 function sanitizeBody(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return body;
   const clone = { ...body };
-  const sensitiveKeys = ['password', 'current_password', 'new_password', 'confirm_password', 'token'];
+  const sensitiveKeys = [
+    'password', 'current_password', 'new_password', 'confirm_password', 'token',
+    'code', 'code_verifier', 'mfa_ticket', 'challenge_id',
+  ];
   for (const key of sensitiveKeys) {
     if (key in clone) {
       clone[key] = maskSecret(clone[key]);
@@ -167,6 +171,7 @@ app.get('/', (req, res) => res.redirect('/portal/'));
 
 // ─── Login / register — public; individual routes gate themselves as needed ──
 app.use('/api/auth', authRouter);
+app.use('/api/auth', mfaRouter);
 
 // ─── Auth on all /api routes ──────────────────────────────────────────────────
 app.use('/api', requireAuth);
@@ -733,6 +738,78 @@ async function ensureSchema() {
   }
 }
 
+async function addColumnIfMissing(table, column, definition) {
+  const [rows] = await db.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [table, column]
+  );
+  if (rows.length === 0) {
+    await db.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+// ─── Multi-factor auth (TOTP, recovery codes, passkeys, login challenges) ────
+async function ensureMfaSchema() {
+  await addColumnIfMissing('users', 'totp_secret', 'VARCHAR(64) NULL AFTER password_hash');
+  await addColumnIfMissing('users', 'totp_enabled', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER totp_secret');
+  await addColumnIfMissing('users', 'totp_last_step', 'BIGINT NULL AFTER totp_enabled');
+
+  await db.execute(
+    `CREATE TABLE IF NOT EXISTS mfa_recovery_codes (
+      id VARCHAR(36) NOT NULL,
+      user_id VARCHAR(36) NOT NULL,
+      code_hash CHAR(64) NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      used_at DATETIME NULL,
+      PRIMARY KEY (id),
+      KEY idx_recovery_user_hash (user_id, code_hash),
+      CONSTRAINT fk_recovery_user FOREIGN KEY (user_id) REFERENCES users(id)
+        ON DELETE CASCADE ON UPDATE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+  );
+
+  await db.execute(
+    `CREATE TABLE IF NOT EXISTS webauthn_credentials (
+      id VARCHAR(36) NOT NULL,
+      user_id VARCHAR(36) NOT NULL,
+      credential_id VARCHAR(512) NOT NULL,
+      public_key TEXT NOT NULL,
+      counter BIGINT NOT NULL DEFAULT 0,
+      transports VARCHAR(255) NULL,
+      name VARCHAR(100) NOT NULL DEFAULT 'Passkey',
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_used_at DATETIME NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_webauthn_credential_id (credential_id),
+      KEY idx_webauthn_user (user_id),
+      CONSTRAINT fk_webauthn_user FOREIGN KEY (user_id) REFERENCES users(id)
+        ON DELETE CASCADE ON UPDATE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+  );
+
+  await db.execute(
+    `CREATE TABLE IF NOT EXISTS auth_challenges (
+      id VARCHAR(36) NOT NULL,
+      kind VARCHAR(32) NOT NULL,
+      user_id VARCHAR(36) NULL,
+      token_hash CHAR(64) NOT NULL,
+      challenge VARCHAR(255) NULL,
+      data VARCHAR(255) NULL,
+      attempts INT NOT NULL DEFAULT 0,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      expires_at DATETIME NOT NULL,
+      used_at DATETIME NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_auth_challenges_token_hash (token_hash),
+      KEY idx_auth_challenges_expires (expires_at),
+      CONSTRAINT fk_auth_challenges_user FOREIGN KEY (user_id) REFERENCES users(id)
+        ON DELETE CASCADE ON UPDATE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+  );
+}
+
 async function seedInitialUser() {
   const username = (process.env.SYNC_DEFAULT_USERNAME || '').trim();
   const password = process.env.SYNC_DEFAULT_PASSWORD || '';
@@ -788,6 +865,7 @@ function validateRuntimeConfig() {
 async function startServer() {
   validateRuntimeConfig();
   await ensureSchema();
+  await ensureMfaSchema();
   await seedInitialUser();
   await backfillLegacyProfilesToDefaultUser();
 

@@ -1,16 +1,17 @@
 {
   "name": "browser-dials-server",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "description": "Self-hosted sync server for Browser Dials extension",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
     "create-user": "node scripts/create-user.js",
-    "lint": "node --check index.js db.js security.js lib/http.js lib/session.js lib/settings.js lib/mailer.js lib/passwordReset.js lib/uploads.js lib/rateLimit.js middleware/auth.js middleware/validate.js routes/admin.js routes/auth.js routes/dials.js routes/profiles.js scripts/create-user.js",
+    "lint": "node --check index.js db.js security.js lib/http.js lib/session.js lib/settings.js lib/mailer.js lib/passwordReset.js lib/uploads.js lib/rateLimit.js lib/totp.js lib/mfa.js lib/webauthn.js middleware/auth.js middleware/validate.js routes/admin.js routes/auth.js routes/dials.js routes/profiles.js routes/mfa.js scripts/create-user.js",
     "test": "node --test"
   },
   "dependencies": {
+    "@simplewebauthn/server": "^14.1.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.22.3",
@@ -19,6 +20,7 @@
     "multer": "^2.5.0",
     "mysql2": "^3.11.0",
     "nodemailer": "^10.3.1",
+    "qrcode": "^1.5.4",
     "uuid": "^11.1.1"
   }
 }

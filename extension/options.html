@@ -119,6 +119,23 @@
           <div class="field-row" id="sync-login-actions-row">
             <button id="btn-sync-save" class="btn-secondary">Save Sync Settings</button>
             <button id="btn-sync-test" class="btn-secondary">Test Connection</button>
+            <button id="btn-sync-browser-login" class="btn-secondary" type="button">Sign in via browser</button>
+          </div>
+          <p class="section-hint" id="sync-browser-login-hint">
+            Use a passkey? <em>Sign in via browser</em> opens your server's account portal in a new tab;
+            approve the sign-in there and this page logs in automatically.
+          </p>
+
+          <div id="sync-mfa-section" hidden>
+            <p class="section-hint" id="sync-mfa-intro">Enter the 6-digit code from your authenticator app.</p>
+            <div class="field">
+              <label for="sync-mfa-code">Two-factor code</label>
+              <input id="sync-mfa-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="32" placeholder="123456 or a recovery code" />
+            </div>
+            <div class="field-row">
+              <button id="btn-sync-mfa-verify" class="btn-secondary" type="button">Verify</button>
+              <button id="btn-sync-mfa-cancel" class="btn-secondary" type="button">Cancel</button>
+            </div>
           </div>
           <p class="section-hint" hidden>
             <a id="link-forgot-password" href="#" target="_blank" rel="noopener noreferrer">Forgot your password? Manage it from the account portal &rarr;</a>

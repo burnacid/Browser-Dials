@@ -141,6 +141,8 @@ All variables live in `.env` at the repo root (Docker) or `server/.env` (manual 
 | `DB_ROOT_PASS` | *(required, Docker only)* | MariaDB root password, used to provision the app database on first boot |
 | `SYNC_DEFAULT_USERNAME` / `SYNC_DEFAULT_PASSWORD` | *(optional)* | Seeds a bootstrap account on first boot and promotes it to admin — the easiest way to get your first login without touching the CLI |
 | `PUBLIC_URL` | *(required when SMTP is set)* | Public base URL used to build links in password-reset emails, e.g. `https://dials.example.com`. **If SMTP is configured and this is empty, reset emails are not sent** (the server logs a warning) — building links from the request's `Host` header would let an attacker email users a reset link pointing at their own site. Without SMTP, the logged reset URL falls back to the request host |
+| `WEBAUTHN_RP_ID` | *(host of `PUBLIC_URL`)* | Domain passkeys are bound to. Defaults to the hostname of `PUBLIC_URL` (or of the address the portal was opened at when `PUBLIC_URL` is unset). Only set it to use a parent domain, e.g. `example.com` for a portal at `dials.example.com`. **Changing it later invalidates every registered passkey** |
+| `WEBAUTHN_RP_NAME` | `Browser Dials` | Name shown in passkey prompts and as the issuer in authenticator apps |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` / `SMTP_SECURE` | *(optional)* | Outgoing mail for password-reset emails. If `SMTP_HOST`/`SMTP_FROM` are left blank, reset emails aren't sent — the server logs the reset URL instead, so self-service reset still "works" via the server logs |
 | `TRUST_PROXY` | `1` | How many reverse-proxy hops to trust for `X-Forwarded-*` headers (client IP, protocol, host). Keep `1` behind a single nginx/Caddy/Traefik. **Set `false` if the server is exposed directly**, otherwise clients can fake their IP and bypass login rate limits. Also accepts Express values like `loopback` or a subnet |
 | `ALLOWED_EXTENSION_IDS` | *(any)* | Comma-separated Chrome extension IDs allowed to call the API. Empty allows any `chrome-extension://` origin (handy for unpacked installs); set it to your installed extension's ID to lock it down |
@@ -179,6 +181,20 @@ curl -X PATCH https://your-domain.com/api/admin/settings \
 ```
 
 **Forgot password**: `POST /api/auth/forgot-password` with an email always responds success (it never reveals whether that email is registered, to avoid leaking account existence). If it matches an active account, a single-use, 1-hour-expiry reset link is emailed via the SMTP settings above; without SMTP configured, the reset URL is written to the server logs instead so you can hand it to the user manually. The link opens `/portal/reset-password.html?token=...`, which posts to `POST /api/auth/reset-password` and revokes all of that user's existing sessions once the password changes.
+
+### Two-factor authentication
+
+Users can turn on a second factor from the portal's **Account → Two-factor authentication** section (re-entering their password):
+
+- **Authenticator app (TOTP)** — any RFC 6238 app (Google Authenticator, 1Password, Aegis, …). Works for both portal and extension logins.
+- **Passkeys** — security keys, Touch ID / Windows Hello, phone passkeys. Usable as the second factor *or* on their own via **Sign in with a passkey** on the portal's login screen. Passkeys need the portal served over **HTTPS** (or `localhost`) at a stable address, so set `PUBLIC_URL` in production; they aren't offered on plain-HTTP LAN addresses.
+- **Recovery codes** — 10 single-use codes, issued when the first factor is added and shown once. They can be regenerated at any time.
+
+With a second factor enabled, `POST /api/auth/login` answers `401 { code: "MFA_REQUIRED", mfa_ticket, methods }` instead of a token, and the login finishes with `POST /api/auth/mfa/verify` (TOTP or recovery code) or the `/api/auth/webauthn/authenticate/*` passkey endpoints. Tickets expire after 5 minutes and lock after 5 wrong codes. A password reset does **not** remove the second factor.
+
+**Extension + passkeys:** a passkey belongs to the server's domain, so the extension's settings page can't use one directly. Its **Sign in via browser** button opens the portal in a new tab, where you sign in with any method and approve the extension. The portal hands back a one-time code bound to a PKCE challenge only that extension page knows, and the extension swaps it for its own session. Accounts with an authenticator app can also just type the code into the extension.
+
+**Locked out?** An admin can use **Reset 2FA** on the user in the portal's Admin tab. That removes all of the user's factors and recovery codes and logs them out everywhere, so check who is asking before you do it.
 
 ## The account portal
 

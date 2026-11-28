@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Browser Dials — Extension sign-in</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="portal.css" />
+</head>
+<body>
+  <!-- The extension reads the one-time code from this page's URL fragment and
+       closes the tab. The fragment is never sent to the server. -->
+  <header class="page-header">
+    <div class="page-header__brand">
+      <h1>Browser Dials</h1>
+      <p class="subtitle">Extension sign-in</p>
+    </div>
+  </header>
+  <main id="app">
+    <section class="card card--auth">
+      <h2>Finishing sign-in…</h2>
+      <p class="section-hint">
+        The extension is completing sign-in and will close this tab. If the tab stays open,
+        you can close it and check the extension's settings.
+      </p>
+    </section>
+  </main>
+</body>
+</html>

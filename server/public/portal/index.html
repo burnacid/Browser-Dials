@@ -50,6 +50,10 @@
         <span id="auth-status" aria-live="polite"></span>
       </div>
 
+      <div class="field-row" id="auth-passkey-row" hidden>
+        <button id="btn-auth-passkey" class="btn-secondary" type="button">Sign in with a passkey</button>
+      </div>
+
       <p id="auth-register-hint" class="section-hint" hidden>
         Don't have an account? <a href="#" id="link-toggle-register">Create one</a>
       </p>
@@ -59,6 +63,43 @@
       <p id="auth-forgot-hint" class="section-hint">
         <a href="#" id="link-forgot-password">Forgot your password?</a>
       </p>
+    </section>
+
+    <!-- ── Second factor (after a correct password) ─────────────────────── -->
+    <section id="view-mfa" class="card card--auth" data-submit="btn-mfa-submit" hidden>
+      <h2>Two-factor authentication</h2>
+      <p id="mfa-intro" class="section-hint">Enter the 6-digit code from your authenticator app.</p>
+
+      <div class="field" id="mfa-code-field">
+        <label for="mfa-code">Code</label>
+        <input id="mfa-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="32" placeholder="123456" aria-describedby="mfa-code-hint" />
+        <span id="mfa-code-hint" class="field-hint">Lost your device? Enter one of your recovery codes instead.</span>
+      </div>
+
+      <div class="field-row">
+        <button id="btn-mfa-submit" class="btn-primary" type="button">Verify</button>
+        <button id="btn-mfa-passkey" class="btn-secondary" type="button" hidden>Use a passkey</button>
+        <span id="mfa-status" aria-live="polite"></span>
+      </div>
+
+      <p class="section-hint">
+        <a href="#" id="link-mfa-back-to-login">&larr; Back to log in</a>
+      </p>
+    </section>
+
+    <!-- ── Approve sign-in for the browser extension ───────────────────── -->
+    <section id="view-handoff" class="card card--auth" hidden>
+      <h2>Sign in to the Browser Dials extension?</h2>
+      <p class="section-hint">
+        The Browser Dials extension in this browser asked to sign in as
+        <strong id="handoff-username"></strong>. Only approve this if you just clicked
+        <em>Sign in via browser</em> in the extension's settings.
+      </p>
+      <div class="field-row">
+        <button id="btn-handoff-approve" class="btn-primary" type="button">Approve sign-in</button>
+        <button id="btn-handoff-cancel" class="btn-secondary" type="button">Cancel</button>
+        <span id="handoff-status" aria-live="polite"></span>
+      </div>
     </section>
 
     <!-- ── Forgot password ──────────────────────────────────────────────── -->
@@ -125,6 +166,65 @@
       </div>
       </div>
 
+      <h3>Two-factor authentication</h3>
+      <p class="section-hint">
+        Protect your account with a second step at sign-in. Changes here need your current password.
+      </p>
+      <div class="field">
+        <label for="mfa-current-password">Current password</label>
+        <input id="mfa-current-password" type="password" maxlength="200" autocomplete="current-password" />
+      </div>
+
+      <h4>Authenticator app</h4>
+      <div class="field-row">
+        <span id="totp-state" class="section-hint"></span>
+        <button id="btn-totp-setup" class="btn-secondary" type="button" hidden>Set up</button>
+        <button id="btn-totp-disable" class="btn-secondary" type="button" hidden>Turn off</button>
+      </div>
+      <div id="totp-setup" class="mfa-setup" data-submit="btn-totp-enable" hidden>
+        <p class="section-hint">Scan this QR code with your authenticator app, or enter the key by hand.</p>
+        <img id="totp-qr" class="mfa-qr" alt="QR code for your authenticator app" width="220" height="220" />
+        <p class="section-hint">Setup key: <code id="totp-secret" class="mfa-secret"></code></p>
+        <div class="field">
+          <label for="totp-confirm-code">Code from the app</label>
+          <input id="totp-confirm-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" />
+        </div>
+        <div class="field-row">
+          <button id="btn-totp-enable" class="btn-primary" type="button">Turn on</button>
+          <button id="btn-totp-cancel" class="btn-secondary" type="button">Cancel</button>
+        </div>
+      </div>
+
+      <h4>Passkeys</h4>
+      <p id="passkey-unsupported" class="section-hint" hidden>
+        Passkeys need the portal to be opened over HTTPS (or on localhost) in a browser that supports them.
+      </p>
+      <ul id="passkey-list" class="item-list"></ul>
+      <div class="field-row" id="passkey-add-row" data-submit="btn-passkey-add">
+        <input id="passkey-name" type="text" maxlength="100" placeholder="Name, e.g. Laptop" aria-label="Passkey name" />
+        <button id="btn-passkey-add" class="btn-secondary" type="button">Add passkey</button>
+      </div>
+
+      <h4>Recovery codes</h4>
+      <div class="field-row">
+        <span id="recovery-state" class="section-hint"></span>
+        <button id="btn-recovery-regenerate" class="btn-secondary" type="button" hidden>Generate new codes</button>
+      </div>
+      <div id="recovery-codes" class="mfa-setup" hidden>
+        <p class="section-hint">
+          Save these somewhere safe. Each code works once if you lose your authenticator or passkeys.
+          They won't be shown again.
+        </p>
+        <ol id="recovery-codes-list" class="recovery-codes"></ol>
+        <div class="field-row">
+          <button id="btn-recovery-copy" class="btn-secondary" type="button">Copy</button>
+          <button id="btn-recovery-done" class="btn-secondary" type="button">I've saved them</button>
+        </div>
+      </div>
+      <div class="field-row">
+        <span id="mfa-settings-status" aria-live="polite"></span>
+      </div>
+
       <h3>Active sessions</h3>
       <p class="section-hint">Devices/browsers currently logged in to your account.</p>
       <ul id="session-list" class="item-list"></ul>
@@ -174,6 +274,7 @@
             <th>Email</th>
             <th>Status</th>
             <th>Role</th>
+            <th>2FA</th>
             <th>Profiles</th>
             <th>Dials</th>
             <th>Created</th>
@@ -187,6 +288,7 @@
   </main>
 
   <script src="ui.js"></script>
+  <script src="webauthn.js"></script>
   <script src="portal.js"></script>
 </body>
 </html>

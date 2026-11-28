@@ -62,34 +62,74 @@
    * Logs in against the server and stores the returned session token.
    * Never persists the password anywhere.
    */
-  async function login(serverUrl, username, password) {
-    const baseUrl = normalizeServerUrl(serverUrl);
-    const resp = await fetch(`${baseUrl}/api/auth/login`, {
+  async function postAuthJson(baseUrl, path, payload) {
+    const resp = await fetch(`${baseUrl}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify(payload),
     });
-
-    if (!resp.ok) {
-      let message = `HTTP ${resp.status}`;
-      try {
-        const body = await resp.json();
-        if (body && body.error) message = body.error;
-      } catch {
-        // Ignore non-JSON error bodies.
-      }
-      throw new Error(message);
+    let body = {};
+    try {
+      body = await resp.json();
+    } catch {
+      // Ignore non-JSON bodies.
     }
+    return { resp, body: body || {} };
+  }
 
-    const body = await resp.json();
+  function authError(resp, body) {
+    const err = new Error((body && body.error) || `HTTP ${resp.status}`);
+    err.code = body && body.code;
+    return err;
+  }
+
+  async function storeSession(body, fallbackUsername) {
     await chromeSet({
       [STORAGE_KEY_SYNC_TOKEN]: body.token,
       [STORAGE_KEY_SYNC_TOKEN_EXPIRES_AT]: body.expires_at ? Date.parse(body.expires_at) : 0,
       [STORAGE_KEY_SYNC_LOGGED_IN]: true,
-      [STORAGE_KEY_SYNC_LOGGED_USER]: body.username || username,
+      [STORAGE_KEY_SYNC_LOGGED_USER]: body.username || fallbackUsername || '',
     });
-
     return body;
+  }
+
+  /**
+   * Logs in against the server and stores the returned session token.
+   * Never persists the password anywhere. When the account has two-factor
+   * auth, throws an error with code 'MFA_REQUIRED' and `mfa: { ticket, methods }`;
+   * finish with completeMfaLogin().
+   */
+  async function login(serverUrl, username, password) {
+    const baseUrl = normalizeServerUrl(serverUrl);
+    const { resp, body } = await postAuthJson(baseUrl, '/api/auth/login', { username, password });
+
+    if (resp.status === 401 && body.code === 'MFA_REQUIRED') {
+      const err = authError(resp, body);
+      err.mfa = { ticket: body.mfa_ticket, methods: Array.isArray(body.methods) ? body.methods : [] };
+      throw err;
+    }
+    if (!resp.ok) throw authError(resp, body);
+
+    return storeSession(body, username);
+  }
+
+  /** Second login step: a TOTP code or a recovery code for the ticket from login(). */
+  async function completeMfaLogin(serverUrl, ticket, code, username) {
+    const baseUrl = normalizeServerUrl(serverUrl);
+    const { resp, body } = await postAuthJson(baseUrl, '/api/auth/mfa/verify', { mfa_ticket: ticket, code });
+    if (!resp.ok) throw authError(resp, body);
+    return storeSession(body, username);
+  }
+
+  /** Swaps the one-time code from the portal hand-off (plus our PKCE verifier) for a session. */
+  async function exchangeHandoffCode(serverUrl, code, codeVerifier) {
+    const baseUrl = normalizeServerUrl(serverUrl);
+    const { resp, body } = await postAuthJson(baseUrl, '/api/auth/extension-handoff/exchange', {
+      code,
+      code_verifier: codeVerifier,
+    });
+    if (!resp.ok) throw authError(resp, body);
+    return storeSession(body);
   }
 
   /**
@@ -166,6 +206,8 @@
     authHeaders,
     hasCredentials,
     login,
+    completeMfaLogin,
+    exchangeHandoffCode,
     storeToken,
     logout,
     clearSession,

@@ -1416,21 +1416,184 @@ async function saveSyncSettings() {
 async function loginToServer(baseUrl, username, password) {
   debug('Logging in to', baseUrl);
   setSyncStatus('Logging in...', 'ok');
+  setSyncMfaPending(null);
   try {
     await SyncClient.login(baseUrl, username, password);
-    syncLoggedIn = true;
-    syncLoggedUser = username;
-    document.getElementById('sync-password').value = '';
-    updateLoginStateUi();
-    updateSyncControlState();
-    setSyncStatus('Login successful.', 'ok');
+    onSyncLoginSucceeded(username);
   } catch (err) {
-    syncLoggedIn = false;
-    syncLoggedUser = '';
-    await SyncClient.clearSession();
-    updateLoginStateUi();
-    updateSyncControlState();
+    await onSyncLoginFailed();
+    if (err.code === 'MFA_REQUIRED' && err.mfa) {
+      document.getElementById('sync-password').value = '';
+      setSyncMfaPending({ baseUrl, username, ...err.mfa });
+      return;
+    }
     setSyncStatus(`Login failed: ${err.message}`, 'err');
+  }
+}
+
+function onSyncLoginSucceeded(username) {
+  syncLoggedIn = true;
+  syncLoggedUser = username;
+  setSyncMfaPending(null);
+  document.getElementById('sync-password').value = '';
+  updateLoginStateUi();
+  updateSyncControlState();
+  setSyncStatus('Login successful.', 'ok');
+}
+
+async function onSyncLoginFailed() {
+  syncLoggedIn = false;
+  syncLoggedUser = '';
+  await SyncClient.clearSession();
+  updateLoginStateUi();
+  updateSyncControlState();
+}
+
+// ─── Two-factor login ─────────────────────────────────────────────────────────
+// { baseUrl, username, ticket, methods } between the password and code steps.
+let syncPendingMfa = null;
+
+function setSyncMfaPending(pending) {
+  syncPendingMfa = pending;
+  const section = document.getElementById('sync-mfa-section');
+  section.hidden = !pending;
+  if (!pending) return;
+
+  const methods = pending.methods || [];
+  const intro = document.getElementById('sync-mfa-intro');
+  if (methods.includes('totp')) {
+    intro.textContent = 'This account uses two-factor authentication. Enter the 6-digit code from your authenticator app, or a recovery code.';
+  } else {
+    // Passkeys can't be used from an extension page — only on the server's own site.
+    intro.textContent = 'This account signs in with a passkey. Use "Sign in via browser", or enter a recovery code.';
+  }
+  const codeInput = document.getElementById('sync-mfa-code');
+  codeInput.value = '';
+  codeInput.focus();
+  setSyncStatus('Two-factor authentication required.', 'ok');
+}
+
+async function verifySyncMfaCode() {
+  if (!syncPendingMfa) return;
+  const code = document.getElementById('sync-mfa-code').value.trim();
+  if (!code) {
+    setSyncStatus('Enter your two-factor code.', 'err');
+    return;
+  }
+  const { baseUrl, username, ticket } = syncPendingMfa;
+  setSyncStatus('Verifying...', 'ok');
+  try {
+    const body = await SyncClient.completeMfaLogin(baseUrl, ticket, code, username);
+    onSyncLoginSucceeded(body.username || username);
+    if (typeof body.recovery_codes_remaining === 'number') {
+      setSyncStatus(`Logged in with a recovery code — ${body.recovery_codes_remaining} left. Manage them in the account portal.`, 'ok');
+    }
+  } catch (err) {
+    if (err.code === 'MFA_TICKET_INVALID') {
+      setSyncMfaPending(null);
+      setSyncStatus(`${err.message}`, 'err');
+      return;
+    }
+    setSyncStatus(`Verification failed: ${err.message}`, 'err');
+  }
+}
+
+// ─── Sign in via browser (passkeys) ───────────────────────────────────────────
+// Passkeys belong to the server's domain, so this page can't use them directly.
+// Instead the portal signs the user in and hands back a one-time code bound to
+// a PKCE challenge only this page can answer; we read it from the tab we opened.
+function randomBase64url(byteLength) {
+  const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
+  return bytesToBase64url(bytes);
+}
+
+function bytesToBase64url(bytes) {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function pkceChallengeFor(verifier) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return bytesToBase64url(new Uint8Array(digest));
+}
+
+let browserLoginCleanup = null;
+
+async function loginViaBrowser() {
+  const rawUrl = document.getElementById('sync-server-url').value.trim();
+  let baseUrl = '';
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('bad protocol');
+    baseUrl = parsed.origin;
+  } catch {
+    setSyncStatus('Enter a valid server URL first.', 'err');
+    return;
+  }
+
+  if (browserLoginCleanup) browserLoginCleanup();
+  setSyncMfaPending(null);
+
+  const verifier = randomBase64url(32);
+  const state = randomBase64url(16);
+  const challenge = await pkceChallengeFor(verifier);
+  const completePrefix = `${baseUrl}/portal/extension-complete.html#`;
+  const portalUrl = `${baseUrl}/portal/?${new URLSearchParams({ ext_challenge: challenge, ext_state: state })}`;
+
+  const tab = await chrome.tabs.create({ url: portalUrl });
+  setSyncStatus('Finish signing in in the new tab, then approve the extension sign-in.', 'ok');
+
+  let finished = false;
+  const onUpdated = (tabId, changeInfo, updatedTab) => {
+    if (tabId !== tab.id || finished) return;
+    const url = changeInfo.url || updatedTab.url || '';
+    if (!url.startsWith(completePrefix)) return;
+    finished = true;
+    cleanup();
+    chrome.tabs.remove(tabId).catch(() => {});
+    void completeBrowserLogin(baseUrl, url, state, verifier);
+  };
+  const onRemoved = (tabId) => {
+    if (tabId !== tab.id || finished) return;
+    finished = true;
+    cleanup();
+    setSyncStatus('Browser sign-in was cancelled.', 'err');
+  };
+  function cleanup() {
+    chrome.tabs.onUpdated.removeListener(onUpdated);
+    chrome.tabs.onRemoved.removeListener(onRemoved);
+    browserLoginCleanup = null;
+  }
+  browserLoginCleanup = cleanup;
+  chrome.tabs.onUpdated.addListener(onUpdated);
+  chrome.tabs.onRemoved.addListener(onRemoved);
+}
+
+async function completeBrowserLogin(baseUrl, completeUrl, expectedState, verifier) {
+  const params = new URLSearchParams(new URL(completeUrl).hash.slice(1));
+  if (params.get('state') !== expectedState || !params.get('code')) {
+    setSyncStatus('Browser sign-in failed: the response did not match this request. Try again.', 'err');
+    return;
+  }
+
+  setSyncStatus('Completing sign-in...', 'ok');
+  try {
+    const body = await SyncClient.exchangeHandoffCode(baseUrl, params.get('code'), verifier);
+    document.getElementById('sync-mode').value = 'server';
+    document.getElementById('sync-server-url').value = baseUrl;
+    document.getElementById('sync-username').value = body.username || '';
+    await chrome.storage.local.set({
+      [STORAGE_KEY_SYNC_MODE]: 'server',
+      [STORAGE_KEY_SYNC_SERVER_URL]: baseUrl,
+      [STORAGE_KEY_SYNC_USERNAME]: body.username || '',
+      [STORAGE_KEY_SYNC_AUTH_VIEW]: 'login',
+    });
+    updateSubtitle();
+    onSyncLoginSucceeded(body.username || '');
+  } catch (err) {
+    await onSyncLoginFailed();
+    setSyncStatus(`Browser sign-in failed: ${err.message}`, 'err');
   }
 }
 
@@ -1990,6 +2153,7 @@ function updateSyncControlState() {
   document.getElementById('sync-password').disabled = disabled;
   document.getElementById('btn-sync-test').disabled = disabled;
   document.getElementById('btn-sync-save').disabled = disabled;
+  document.getElementById('btn-sync-browser-login').disabled = disabled;
   document.getElementById('btn-sync-force').disabled = false;
   document.getElementById('btn-sync-password-toggle').disabled = disabled || !syncLoggedIn;
   document.getElementById('btn-sync-change-password').disabled = disabled || !syncLoggedIn;
@@ -2512,6 +2676,23 @@ document.getElementById('btn-sync-save').addEventListener('click', () => {
 
 document.getElementById('btn-sync-test').addEventListener('click', () => {
   testSyncConnection().catch(err => setSyncStatus(err.message, 'err'));
+});
+
+document.getElementById('btn-sync-browser-login').addEventListener('click', () => {
+  loginViaBrowser().catch(err => setSyncStatus(err.message, 'err'));
+});
+
+document.getElementById('btn-sync-mfa-verify').addEventListener('click', () => {
+  verifySyncMfaCode().catch(err => setSyncStatus(err.message, 'err'));
+});
+
+document.getElementById('sync-mfa-code').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') verifySyncMfaCode().catch(err => setSyncStatus(err.message, 'err'));
+});
+
+document.getElementById('btn-sync-mfa-cancel').addEventListener('click', () => {
+  setSyncMfaPending(null);
+  setSyncStatus('', 'ok');
 });
 
 document.getElementById('btn-sync-force').addEventListener('click', () => {

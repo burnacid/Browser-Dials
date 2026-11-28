@@ -54,6 +54,8 @@ Log in via `POST /api/auth/login` (username + password) to receive a session tok
 |---|---|
 | `X-Sync-Token` | Session token returned by `/api/auth/login` |
 
+Users can add **two-factor authentication** from the portal: an authenticator app (TOTP), passkeys (also usable for passwordless portal sign-in), and one-time recovery codes. The extension supports TOTP codes directly, and passkeys via **Sign in via browser**, which hands the sign-in over from the portal. See [SELFHOSTING.md](SELFHOSTING.md#two-factor-authentication).
+
 Passwords are stored as PBKDF2-SHA256 hashes (120 000 iterations). Registration requires an email address and can be enabled/disabled by an admin from the account portal (`/portal`) or `PATCH /api/admin/settings`. Forgotten passwords are reset via an emailed link (see `SMTP_*` env vars below) — configured through the portal's "Forgot password?" link.
 
 ### Running with Docker (recommended)
@@ -135,6 +137,7 @@ node scripts/create-user.js <username> <password>
 | `DB_NAME` | `browser_dials` | Database name |
 | `SYNC_DEFAULT_USERNAME` / `SYNC_DEFAULT_PASSWORD` | *(optional)* | Seeds a bootstrap account, promoted to admin |
 | `PUBLIC_URL` | *(request-derived)* | Base URL used to build links in emails |
+| `WEBAUTHN_RP_ID` / `WEBAUTHN_RP_NAME` | *(host of `PUBLIC_URL`)* / `Browser Dials` | Passkey domain and display name |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` / `SMTP_SECURE` | *(optional)* | Outgoing mail for password-reset emails; if unset, reset links are logged instead of emailed |
 
 ### API Endpoints
@@ -143,6 +146,10 @@ node scripts/create-user.js <username> <password>
 |---|---|---|
 | `POST` | `/api/auth/login` | Log in, returns a session token |
 | `POST` | `/api/auth/register` | Register a new account (requires email; admin can disable) |
+| `POST` | `/api/auth/mfa/verify` | Finish a login that returned `MFA_REQUIRED` (TOTP or recovery code) |
+| `POST` | `/api/auth/webauthn/authenticate/options` · `/verify` | Passkey sign-in (second factor or passwordless) |
+| `POST` | `/api/auth/extension-handoff/exchange` | Extension swaps a portal hand-off code for a session |
+| `GET` | `/api/auth/mfa` | Two-factor status, passkeys and remaining recovery codes |
 | `POST` | `/api/auth/forgot-password` | Request a password-reset email |
 | `POST` | `/api/auth/reset-password` | Reset password using an emailed token |
 | `GET` | `/api/sync` | Fetch all profiles + dials for the user |

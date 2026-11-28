@@ -17,6 +17,7 @@ const requireAuth = require('../middleware/auth');
 const { getRegistrationEnabled } = require('../lib/settings');
 const { createResetToken, verifyAndConsumeResetToken } = require('../lib/passwordReset');
 const { sendPasswordResetEmail, isConfigured: isMailConfigured } = require('../lib/mailer');
+const { getMfaState, loginMethods, createChallenge } = require('../lib/mfa');
 const {
   loginLimiter,
   registerLimiter,
@@ -156,6 +157,20 @@ router.post('/login', loginLimiter, ensureJsonObjectBody, validateWith(validateL
     }
     if (needsRehash(user.password_hash)) {
       await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [await hashPassword(password), user.id]);
+    }
+
+    // With a second factor set up, the password only earns a short-lived ticket
+    // to finish signing in via /mfa/verify or /webauthn/authenticate/*.
+    const mfaState = await getMfaState(user.id);
+    if (mfaState.enabled) {
+      const { handle } = await createChallenge('mfa_login', { userId: user.id });
+      res.locals.passwordAccepted = true;
+      return res.status(401).json({
+        error: 'Two-factor authentication required',
+        code: 'MFA_REQUIRED',
+        mfa_ticket: handle,
+        methods: loginMethods(mfaState),
+      });
     }
 
     const { token, expiresAt } = await createSessionToken(user.id);

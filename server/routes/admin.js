@@ -5,6 +5,8 @@ const db = require('../db');
 const { ensureJsonObjectBody, validateWith } = require('../middleware/validate');
 const { sendError } = require('../lib/http');
 const { getRegistrationEnabled, setRegistrationEnabled } = require('../lib/settings');
+const { resetAllMfa } = require('../lib/mfa');
+const { revokeAllSessionsForUser } = require('../lib/session');
 
 const router = express.Router();
 
@@ -46,6 +48,8 @@ router.get('/users', async (req, res) => {
   try {
     const [rows] = await db.execute(
       `SELECT u.id, u.username, u.email, u.is_active, u.is_admin, u.created_at,
+              (u.totp_enabled = 1 OR EXISTS (
+                 SELECT 1 FROM webauthn_credentials w WHERE w.user_id = u.id)) AS mfa_enabled,
               (SELECT COUNT(*) FROM profiles p WHERE p.user_id = u.id) AS profile_count,
               (SELECT COUNT(*) FROM dials d
                  INNER JOIN profiles p ON p.id = d.profile_id
@@ -59,6 +63,7 @@ router.get('/users', async (req, res) => {
       email: row.email || '',
       isActive: !!row.is_active,
       isAdmin: !!row.is_admin,
+      mfaEnabled: !!row.mfa_enabled,
       createdAt: row.created_at,
       profileCount: row.profile_count,
       dialCount: row.dial_count,
@@ -118,6 +123,29 @@ router.patch('/users/:id', ensureJsonObjectBody, validateWith(validatePatchUserP
   } catch (err) {
     console.error('Patch user error:', err.message);
     return sendError(res, 500, 'PATCH_USER_FAILED', 'could not update user');
+  }
+});
+
+// ─── Reset a user's two-factor auth (they lost their device + recovery codes) ─
+router.post('/users/:id/reset-mfa', async (req, res) => {
+  const { id } = req.params;
+
+  if (id === req.auth.userId) {
+    return sendError(res, 400, 'CANNOT_MODIFY_SELF', 'Manage your own two-factor settings from your account');
+  }
+
+  try {
+    const [rows] = await db.execute('SELECT id FROM users WHERE id = ? LIMIT 1', [id]);
+    if (rows.length === 0) {
+      return sendError(res, 404, 'USER_NOT_FOUND', 'user not found');
+    }
+    await resetAllMfa(id);
+    // Whoever holds the account's sessions now must sign in again with the password.
+    await revokeAllSessionsForUser(id);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('Reset MFA error:', err.message);
+    return sendError(res, 500, 'RESET_MFA_FAILED', 'could not reset two-factor auth');
   }
 });
 
