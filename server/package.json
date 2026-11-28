@@ -1,6 +1,6 @@
 {
   "name": "browser-dials-server",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "Self-hosted sync server for Browser Dials extension",
   "main": "index.js",
   "scripts": {
